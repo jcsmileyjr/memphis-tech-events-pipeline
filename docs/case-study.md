@@ -332,6 +332,65 @@ This project is intentionally not presented as a finished production platform.
 
 ---
 
+# 12. Lakehouse layer on Databricks Free Edition: reconciliation note
+
+> **Status: scaffold. Nothing in this section has been run in Databricks yet.** Every `<<TBD>>` below is a placeholder for a number from the author's own run. The "File" column is computed from the pinned snapshot file itself, not from Databricks or Postgres. Delete this banner only when every placeholder has been filled from a real run.
+
+The Postgres pipeline stays the source of truth. The `databricks/` folder loads the same clean snapshot into bronze, silver and gold Delta tables (PySpark, `MERGE INTO` on `event_id`, SQL for the four dashboard questions) to show lakehouse skills on data already trusted. Design and run steps: [databricks/README.md](../databricks/README.md).
+
+### Snapshot and load times
+
+| | |
+|---|---|
+| Pinned snapshot | `events_clean_2026-11-28.json` (Friday 2026-11-27 scheduled run) |
+| sha256 | `ea9a221cef9ea6da1ac7fd5362a672f12012964bad80166de07746d71a030f81` |
+| Postgres load time (`postgres_max_loaded_at_utc`) | `<<TBD: from reconcile/postgres_counts.sql>>` |
+| Delta silver run time | `<<TBD: from silver_run_log>>` |
+
+### Re-run check (three loads)
+
+Expected numbers come from `snapshot_stats.py runs`, which compares `event_id`s between the files. Actual numbers are copied from the notebook's printout and `silver_run_log`.
+
+| Run | File | Expected inserted / updated | Actual inserted / updated (MERGE metrics) | Rows / active after |
+|---|---|---|---|---|
+| 1 | `events_clean_2026-11-07.json` | 440 / 0 | `<<TBD>>` | `<<TBD>>` |
+| 2 | `events_clean_2026-11-07.json` again | 0 / 440 | `<<TBD>>` | `<<TBD>>` |
+| 3 | `events_clean_2026-11-28.json` (pinned) | 29 / 440 (48 of the 440 differ in content) | `<<TBD>>` | `<<TBD>>` |
+
+Postgres, for comparison, reported 0 inserted and N updated on a re-run of the same file, because `load.py` updates every matched row. Silver does the same on purpose. Whether Databricks counts unchanged matched rows as updated is not stated in its documentation, so the run-2 result is the evidence: `<<TBD: matched / differed, and why>>`.
+
+### Count comparison (active events)
+
+| Metric | Key | File | Delta (silver and gold) | Postgres | Match? |
+|---|---|---|---|---|---|
+| Events, total | | 469 | `<<TBD>>` | `<<TBD>>` | `<<TBD>>` |
+| Events, inactive | | 0 | `<<TBD>>` | `<<TBD>>` | `<<TBD>>` |
+| Per type | In-Person | 379 | `<<TBD>>` | `<<TBD>>` | `<<TBD>>` |
+| Per type | Virtual | 74 | `<<TBD>>` | `<<TBD>>` | `<<TBD>>` |
+| Per type | Hybrid | 16 | `<<TBD>>` | `<<TBD>>` | `<<TBD>>` |
+| Per category | Networking | 191 | `<<TBD>>` | `<<TBD>>` | `<<TBD>>` |
+| Per category | Tech Talk | 109 | `<<TBD>>` | `<<TBD>>` | `<<TBD>>` |
+| Per category | Workshop | 49 | `<<TBD>>` | `<<TBD>>` | `<<TBD>>` |
+| Per category | Entrepreneur | 44 | `<<TBD>>` | `<<TBD>>` | `<<TBD>>` |
+| Per category | AI | 43 | `<<TBD>>` | `<<TBD>>` | `<<TBD>>` |
+| Per category | Conference | 23 | `<<TBD>>` | `<<TBD>>` | `<<TBD>>` |
+| Per category | Hackathon | 10 | `<<TBD>>` | `<<TBD>>` | `<<TBD>>` |
+| Real group / catch-all | | 429 / 40 | `<<TBD>>` | `<<TBD>>` | `<<TBD>>` |
+| Rows: type, category, group, date dimensions | | 3, 7, 30, 3,774 | `<<TBD>>` | `<<TBD>>` | `<<TBD>>` |
+
+### What matched, what differed, and why
+
+- **Matched:** `<<TBD>>`
+- **Differed:** `<<TBD>>`
+- **Why:** `<<TBD>>` Differences that come from timing (Postgres changing after the snapshot was taken, for example the next scheduled load on Friday 2026-12-04 Central) are separated from differences in logic. The top-groups chart depends on today's date, so it is compared with a pinned date or not at all.
+- **Known differences by design:** dimension ids are not compared (Delta pins them in seed order, Postgres uses identity columns); `event_time` is a string in Delta; silver stops on any rejected row by default, where `load.py` skips and logs it.
+
+### What this does not show
+
+Free Edition is serverless-only with a fair-use quota and no scheduling here, so this is a one-off, manually run layer, not a second production pipeline. It does not replace Postgres, and it makes no live connection to Supabase or Contentful.
+
+---
+
 # Technical appendix
 
 The sections below are for readers who want implementation-level detail.

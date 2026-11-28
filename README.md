@@ -141,6 +141,7 @@ Everything lives at the repository root. Run every command below from the root.
 │   └── create_api_user.sql
 ├── api/                  FastAPI service
 ├── dashboard/            Next.js dashboard
+├── databricks/           Databricks (Free Edition) bronze/silver/gold notebooks; not run by CI
 ├── data/
 │   └── reference/groups.json
 └── docs/                 design docs, case study, screenshots
@@ -227,8 +228,23 @@ Two GitHub Actions workflows live in `.github/workflows/`:
 
 The pipeline reads three repository secrets: `CONTENTFUL_SPACE_ID`, `CONTENTFUL_ACCESS_TOKEN`, and `DATABASE_URL` (the Supabase session pooler string). It also reads `CONTENTFUL_CONTENT_TYPE` and `CONTENTFUL_ENVIRONMENT` as repository variables.
 
+## Databricks lakehouse layer (Free Edition)
+
+**Status: scaffolded in this repository, not yet run in Databricks.** No Databricks result is claimed here; run results and the reconciliation against Postgres are placeholders in the [case study](docs/case-study.md) until they are filled in from a real run.
+
+The `databricks/` folder loads a weekly clean snapshot into bronze, silver and gold Delta tables on Databricks Free Edition (PySpark notebooks, `MERGE INTO` keyed on `event_id`, gold SQL for the dashboard questions). The Postgres pipeline stays the source of truth and is unchanged. There is no live connection from Databricks to Supabase or Contentful, no paid compute, and no scheduling inside Databricks; the snapshot is uploaded by hand. Nothing in `databricks/` is run by CI or included in the Docker image. Setup and run steps: [databricks/README.md](databricks/README.md).
+
+Free Edition limits that shape the design (checked against the official docs on 2026-11-28):
+
+- Serverless compute only, with a fair-use quota and no published daily number; compute can be shut down for the rest of the day when it is exceeded ([limitations](https://docs.databricks.com/aws/en/getting-started/free-edition-limitations)).
+- Outbound internet is limited to trusted domains, one SQL warehouse (2X-Small), at most 5 concurrent job tasks, and no R or Scala (same page).
+- Non-commercial use only, no SLA, and inactive accounts may be deleted (same page).
+- On serverless, RDD APIs are not supported and DBFS access is limited, so files go through Unity Catalog volumes ([serverless limitations](https://docs.databricks.com/aws/en/compute/serverless/limitations), [volumes](https://docs.databricks.com/aws/en/ingestion/file-upload/upload-to-volume)).
+- Not stated in the docs, so not assumed: CLI, REST API and personal-access-token availability, and the default catalog and schema names.
+
 ## Documentation
 
+- [Databricks layer](databricks/README.md)
 - [Schema design](docs/schema-design.md)
 - [API design](docs/api-design.md)
 - [Dashboard design](docs/dashboard-design.md)
