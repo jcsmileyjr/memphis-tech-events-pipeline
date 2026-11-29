@@ -223,10 +223,28 @@ They never use `DATABASE_URL`, and they refuse to run if the URL's host is not l
 
 Two GitHub Actions workflows live in `.github/workflows/`:
 
-- **`tests.yml`** runs on every push and pull request. It runs the full test suite, including the database tests against a throwaway Postgres service container. It has no access to any secrets.
+- **`tests.yml`** runs on every push and pull request. It runs the full test suite, including the database tests against a throwaway Postgres service container. It has no access to any secrets. A separate `docker` job builds the image, runs the non-database tests inside it with no network, and checks the runtime image (see [Docker](#docker)).
 - **`pipeline.yml`** runs the pipeline (tests, then extract, transform, load) every Friday night Central time, and can be started by hand from the Actions tab (with an optional dry-run). It never runs on pushes or pull requests. Each run writes a summary page with the extract, cleaning, and load counts, and keeps the raw and clean files as an artifact for 30 days. A failed run, including the safeguard that refuses an unusually small snapshot, turns the run red.
 
 The pipeline reads three repository secrets: `CONTENTFUL_SPACE_ID`, `CONTENTFUL_ACCESS_TOKEN`, and `DATABASE_URL` (the Supabase session pooler string). It also reads `CONTENTFUL_CONTENT_TYPE` and `CONTENTFUL_ENVIRONMENT` as repository variables.
+
+## Docker
+
+The `Dockerfile` builds an image of the pipeline only (`extract.py`, `transform.py`, `load.py`). The API and dashboard are not in it. It is multi-stage:
+
+- **`test`** adds pytest and the tests. CI builds it with `--target test`.
+- **`runtime`** is the last stage, so a plain `docker build .` produces it. It runs as a non-root user and contains no tests, pytest, `.env` files or generated data.
+
+Build and run (no secrets are baked into the image; pass them when you run it):
+
+```powershell
+docker build --tag pipeline:runtime .
+docker run --rm -e CONTENTFUL_SPACE_ID -e CONTENTFUL_ACCESS_TOKEN -e DATABASE_URL pipeline:runtime
+```
+
+The default command runs extract, transform and load in order inside one container and stops at the first failure. To run one step, or to try a dry run, replace the command, for example `docker run --rm -e DATABASE_URL pipeline:runtime python load.py --dry-run`. To run the non-database tests in the image: `docker build --target test --tag pipeline:test .` then `docker run --rm --network none pipeline:test`.
+
+On every push, CI builds both images, runs the tests inside the test image, and checks that the runtime image runs as non-root, has no `.env` or data files, ships no test code, and has consistent dependencies. The image is not yet used by the weekly run, which executes the Python scripts directly.
 
 ## Databricks lakehouse layer (Free Edition)
 
