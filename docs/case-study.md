@@ -334,7 +334,7 @@ This project is intentionally not presented as a finished production platform.
 
 # 12. Lakehouse layer on Databricks Free Edition: reconciliation note
 
-> **Status: scaffold. Nothing in this section has been run in Databricks yet.** Every `<<TBD>>` below is a placeholder for a number from the author's own run. The "File" column is computed from the pinned snapshot file itself, not from Databricks or Postgres. Delete this banner only when every placeholder has been filled from a real run.
+> **Status: run in Databricks Free Edition on 2026-11-29 (UTC).** The Delta numbers below are copied from the notebooks' own output, the Postgres numbers from `reconcile/postgres_counts.sql` run in the Supabase SQL editor, and the "File" column is computed from the pinned snapshot file. Not yet run: the top-groups, monthly and hourly gold queries were not compared against Postgres, and the removed-event path (`is_active = false`) was not exercised because no run removed an event.
 
 The Postgres pipeline stays the source of truth. The `databricks/` folder loads the same clean snapshot into bronze, silver and gold Delta tables (PySpark, `MERGE INTO` on `event_id`, SQL for the four dashboard questions) to show lakehouse skills on data already trusted. Design and run steps: [databricks/README.md](../databricks/README.md).
 
@@ -344,8 +344,9 @@ The Postgres pipeline stays the source of truth. The `databricks/` folder loads 
 |---|---|
 | Pinned snapshot | `events_clean_2026-11-28.json` (Friday 2026-11-27 scheduled run) |
 | sha256 | `ea9a221cef9ea6da1ac7fd5362a672f12012964bad80166de07746d71a030f81` |
-| Postgres load time (`postgres_max_loaded_at_utc`) | `<<TBD: from reconcile/postgres_counts.sql>>` |
-| Delta silver run time | `<<TBD: from silver_run_log>>` |
+| Postgres load time (`postgres_max_loaded_at_utc`) | 2026-11-28T12:03:53Z. The oldest active row has the same `loaded_at`, so all 469 rows come from one load. This is later than the 03:23 UTC cron time, which is plausible for a delayed scheduled run. |
+| Delta silver runs (`silver_run_log`) | 2026-11-29T00:26:01Z (run 1), 00:32:30Z (run 2), 00:41:20Z (run 3, pinned file) |
+| Timing | Postgres's last load (2026-11-28T12:03:53Z) predates all three Delta runs, and the next scheduled load is Friday 2026-12-04, so the pinned snapshot was the current Postgres state when the comparison was made. |
 
 ### Re-run check (three loads)
 
@@ -353,36 +354,40 @@ Expected numbers come from `snapshot_stats.py runs`, which compares `event_id`s 
 
 | Run | File | Expected inserted / updated | Actual inserted / updated (MERGE metrics) | Rows / active after |
 |---|---|---|---|---|
-| 1 | `events_clean_2026-11-07.json` | 440 / 0 | `<<TBD>>` | `<<TBD>>` |
-| 2 | `events_clean_2026-11-07.json` again | 0 / 440 | `<<TBD>>` | `<<TBD>>` |
-| 3 | `events_clean_2026-11-28.json` (pinned) | 29 / 440 (48 of the 440 differ in content) | `<<TBD>>` | `<<TBD>>` |
+| 1 | `events_clean_2026-11-07.json` | 440 / 0 | 440 / 0 | 440 / 440 |
+| 2 | `events_clean_2026-11-07.json` again | 0 / 440 | 0 / 440 | 440 / 440 |
+| 3 | `events_clean_2026-11-28.json` (pinned) | 29 / 440 (48 of the 440 differ in content) | 29 / 440 | 469 / 469 |
 
-Postgres, for comparison, reported 0 inserted and N updated on a re-run of the same file, because `load.py` updates every matched row. Silver does the same on purpose. Whether Databricks counts unchanged matched rows as updated is not stated in its documentation, so the run-2 result is the evidence: `<<TBD: matched / differed, and why>>`.
+In each run the MERGE's own metrics (`numTargetRowsInserted`, `numTargetRowsUpdated`) equal both the expected numbers from the file comparison and the notebook's independent ID-diff, and 0 rows were deactivated or deleted.
+
+Postgres, for comparison, reported 0 inserted and N updated on a re-run of the same file, because `load.py` updates every matched row. Silver does the same on purpose, and run 2 matches that behavior: 0 inserted, 440 updated. One caveat on what this proves: silver refreshes `loaded_at` on every matched row, so those 440 rows did change, and the run does not show whether Databricks would count a matched row whose values were all identical. The Databricks metrics also include `numTargetRowsMatchedUpdated` and `numTargetRowsNotMatchedBySourceUpdated`, which the documentation does not list; they read 440 and 0 in run 3.
 
 ### Count comparison (active events)
 
 | Metric | Key | File | Delta (silver and gold) | Postgres | Match? |
 |---|---|---|---|---|---|
-| Events, total | | 469 | `<<TBD>>` | `<<TBD>>` | `<<TBD>>` |
-| Events, inactive | | 0 | `<<TBD>>` | `<<TBD>>` | `<<TBD>>` |
-| Per type | In-Person | 379 | `<<TBD>>` | `<<TBD>>` | `<<TBD>>` |
-| Per type | Virtual | 74 | `<<TBD>>` | `<<TBD>>` | `<<TBD>>` |
-| Per type | Hybrid | 16 | `<<TBD>>` | `<<TBD>>` | `<<TBD>>` |
-| Per category | Networking | 191 | `<<TBD>>` | `<<TBD>>` | `<<TBD>>` |
-| Per category | Tech Talk | 109 | `<<TBD>>` | `<<TBD>>` | `<<TBD>>` |
-| Per category | Workshop | 49 | `<<TBD>>` | `<<TBD>>` | `<<TBD>>` |
-| Per category | Entrepreneur | 44 | `<<TBD>>` | `<<TBD>>` | `<<TBD>>` |
-| Per category | AI | 43 | `<<TBD>>` | `<<TBD>>` | `<<TBD>>` |
-| Per category | Conference | 23 | `<<TBD>>` | `<<TBD>>` | `<<TBD>>` |
-| Per category | Hackathon | 10 | `<<TBD>>` | `<<TBD>>` | `<<TBD>>` |
-| Real group / catch-all | | 429 / 40 | `<<TBD>>` | `<<TBD>>` | `<<TBD>>` |
-| Rows: type, category, group, date dimensions | | 3, 7, 30, 3,774 | `<<TBD>>` | `<<TBD>>` | `<<TBD>>` |
+| Events, total | | 469 | 469 | 469 | Yes |
+| Events, inactive | | 0 | 0 | 0 | Yes |
+| Per type | In-Person | 379 | 379 | 379 | Yes |
+| Per type | Virtual | 74 | 74 | 74 | Yes |
+| Per type | Hybrid | 16 | 16 | 16 | Yes |
+| Per category | Networking | 191 | 191 | 191 | Yes |
+| Per category | Tech Talk | 109 | 109 | 109 | Yes |
+| Per category | Workshop | 49 | 49 | 49 | Yes |
+| Per category | Entrepreneur | 44 | 44 | 44 | Yes |
+| Per category | AI | 43 | 43 | 43 | Yes |
+| Per category | Conference | 23 | 23 | 23 | Yes |
+| Per category | Hackathon | 10 | 10 | 10 | Yes |
+| Real group / catch-all | | 429 / 40 | 429 / 40 | 429 / 40 | Yes |
+| Rows: type, category, group, date dimensions | | 3, 7, 30, 3,774 | 3, 7, 30, 3,774 | 3, 7, 30, 3,774 | Yes |
+| Event date range | | 2025-09-05 to 2026-12-29 | 2025-09-05 to 2026-12-29 | 2025-09-05 to 2026-12-29 | Yes |
 
 ### What matched, what differed, and why
 
-- **Matched:** `<<TBD>>`
-- **Differed:** `<<TBD>>`
-- **Why:** `<<TBD>>` Differences that come from timing (Postgres changing after the snapshot was taken, for example the next scheduled load on Friday 2026-12-04 Central) are separated from differences in logic. The top-groups chart depends on today's date, so it is compared with a pinned date or not at all.
+- **Matched:** every row of the count comparison above: event total, inactive count, per type, per category, real group vs catch-all, dimension row counts, and the event date range. The three silver runs also matched their expected insert and update counts.
+- **Differed:** nothing in the compared counts.
+- **Why it matches:** both systems were built from the same pinned snapshot with the same validation rules, and Postgres was last loaded from that snapshot (one load, at 2026-11-28T12:03:53Z) and had not changed since. Because the numbers agree, there is no timing difference to explain; a later Postgres load would break that.
+- **Not compared:** the top-groups, monthly and hourly gold queries (the top-groups chart depends on today's date, so it needs a pinned date to compare), and the removed-event path, because no run removed an event. Those remain unverified.
 - **Known differences by design:** dimension ids are not compared (Delta pins them in seed order, Postgres uses identity columns); `event_time` is a string in Delta; silver stops on any rejected row by default, where `load.py` skips and logs it.
 
 ### What this does not show
