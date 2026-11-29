@@ -334,7 +334,7 @@ This project is intentionally not presented as a finished production platform.
 
 # 12. Lakehouse layer on Databricks Free Edition: reconciliation note
 
-> **Status: run in Databricks Free Edition on 2026-11-29 (UTC).** The Delta numbers below are copied from the notebooks' own output, the Postgres numbers from `reconcile/postgres_counts.sql` run in the Supabase SQL editor, and the "File" column is computed from the pinned snapshot file. Not yet run: the top-groups, monthly and hourly gold queries were not compared against Postgres, and the removed-event path (`is_active = false`) was not exercised because no run removed an event.
+> **Status: run in Databricks Free Edition on 2026-11-29 (UTC).** The Delta numbers below are copied from the notebooks' own output, the Postgres numbers from `reconcile/postgres_counts.sql` run in the Supabase SQL editor, and the "File" column is computed from the pinned snapshot file. The four dashboard queries (monthly, category, top groups, hourly) ran without errors and their results looked right to the author, but they were not compared against Postgres or the dashboard. The removed-event path (`is_active = false`) was not exercised because no run removed an event.
 
 The Postgres pipeline stays the source of truth. The `databricks/` folder loads the same clean snapshot into bronze, silver and gold Delta tables (PySpark, `MERGE INTO` on `event_id`, SQL for the four dashboard questions) to show lakehouse skills on data already trusted. Design and run steps: [databricks/README.md](../databricks/README.md).
 
@@ -387,7 +387,7 @@ Postgres, for comparison, reported 0 inserted and N updated on a re-run of the s
 - **Matched:** every row of the count comparison above: event total, inactive count, per type, per category, real group vs catch-all, dimension row counts, and the event date range. The three silver runs also matched their expected insert and update counts.
 - **Differed:** nothing in the compared counts.
 - **Why it matches:** both systems were built from the same pinned snapshot with the same validation rules, and Postgres was last loaded from that snapshot (one load, at 2026-11-28T12:03:53Z) and had not changed since. Because the numbers agree, there is no timing difference to explain; a later Postgres load would break that.
-- **Not compared:** the top-groups, monthly and hourly gold queries (the top-groups chart depends on today's date, so it needs a pinned date to compare), and the removed-event path, because no run removed an event. Those remain unverified.
+- **Not compared:** the monthly, category, top-groups and hourly gold queries against Postgres or the dashboard. They ran without errors and the author judged the output plausible; nothing stronger is claimed (the top-groups chart also depends on today's date, so it needs a pinned date to compare). The removed-event path was not exercised either, because no run removed an event.
 - **Known differences by design:** dimension ids are not compared (Delta pins them in seed order, Postgres uses identity columns); `event_time` is a string in Delta; silver stops on any rejected row by default, where `load.py` skips and logs it.
 
 ### What this does not show

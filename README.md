@@ -230,7 +230,7 @@ The pipeline reads three repository secrets: `CONTENTFUL_SPACE_ID`, `CONTENTFUL_
 
 ## Databricks lakehouse layer (Free Edition)
 
-**Status: run once in Databricks Free Edition (2026-11-29).** The silver MERGE ran three times and the event, type, category, group and dimension counts matched Postgres for the pinned 2026-11-28 snapshot; results and caveats are in the [case study](docs/case-study.md). Not yet verified: the top-groups, monthly and hourly gold queries against Postgres, and the removed-event (`is_active = false`) path.
+**Status: run once in Databricks Free Edition (2026-11-29).** The silver MERGE ran three times and the event, type, category, group and dimension counts matched Postgres for the pinned 2026-11-28 snapshot; results and caveats are in the [case study](docs/case-study.md). The four dashboard queries ran without errors but were not compared against Postgres, and the removed-event (`is_active = false`) path was not exercised.
 
 The `databricks/` folder loads a weekly clean snapshot into bronze, silver and gold Delta tables on Databricks Free Edition (PySpark notebooks, `MERGE INTO` keyed on `event_id`, gold SQL for the dashboard questions). The Postgres pipeline stays the source of truth and is unchanged. There is no live connection from Databricks to Supabase or Contentful, no paid compute, and no scheduling inside Databricks; the snapshot is uploaded by hand. Nothing in `databricks/` is run by CI or included in the Docker image. Setup and run steps: [databricks/README.md](databricks/README.md).
 

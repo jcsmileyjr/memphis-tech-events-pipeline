@@ -2,7 +2,7 @@
 
 Loads the weekly **clean JSON snapshot** into Databricks as bronze, silver and gold Delta tables. The point is to show lakehouse skills (Databricks, PySpark, Delta Lake, SQL) on data the Postgres pipeline already produces.
 
-**Status: run once in Databricks Free Edition on 2026-11-29.** The bronze and silver notebooks and the gold count checks ran, and the counts matched Postgres (see the reconciliation note in [docs/case-study.md](../docs/case-study.md)). Not verified: the top-groups, monthly and hourly gold queries against Postgres, the removed-event path (`is_active = false`), and `tools/local_verify.py` (never run). The first run also found one bug, since fixed: `CHECK` constraints cannot go inside `CREATE TABLE` on Databricks.
+**Status: run once in Databricks Free Edition on 2026-11-29.** The bronze and silver notebooks and the gold count checks ran, and the counts matched Postgres (see the reconciliation note in [docs/case-study.md](../docs/case-study.md)). The four dashboard queries ran without errors but were not compared against Postgres. Not verified: the removed-event path (`is_active = false`), and `tools/local_verify.py` (never run). The first run also found one bug, since fixed: `CHECK` constraints cannot go inside `CREATE TABLE` on Databricks.
 
 The Postgres pipeline stays the source of truth and is unchanged. Nothing here connects to Supabase, Postgres or Contentful, and nothing here is run by CI or shipped in the Docker image.
 
