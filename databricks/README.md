@@ -122,5 +122,6 @@ The earlier README numbers (450 events and so on) come from an older snapshot an
 
 - *"Edit the PARAMETERS cell first"*: a `<your_...>` placeholder is still in place.
 - *Cannot read the file for the sha256*: paste the hash into `SNAPSHOT_SHA256` in notebook 01 (compute it with `snapshot_stats.py stats`).
-- *`CHECK` constraint or `MERGE ... NOT MATCHED BY SOURCE` rejected by the workspace*: the docs do not promise either on serverless, so report the exact error rather than working around it silently.
+- *"Only PRIMARY KEY and FOREIGN KEY constraints are currently supported"* when creating `fact_events`: found on the first real run. `CHECK` constraints cannot go inside `CREATE TABLE` there, so notebook 02 adds them afterwards with `ALTER TABLE ... ADD CONSTRAINT` (re-run safe). Re-import or re-paste the updated notebook 02, then run it again; tables already created are left alone.
+- *`MERGE ... NOT MATCHED BY SOURCE` rejected by the workspace*: the docs do not promise it on serverless, so report the exact error rather than working around it silently.
 - *Duplicate `event_id` or half-size guard errors* are intentional stops; read the message.

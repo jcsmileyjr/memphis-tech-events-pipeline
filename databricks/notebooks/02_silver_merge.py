@@ -264,13 +264,22 @@ CREATE TABLE IF NOT EXISTS {T('fact_events')} (
     created_at         TIMESTAMP NOT NULL,
     updated_at         TIMESTAMP NOT NULL,
     is_active          BOOLEAN   NOT NULL,
-    loaded_at          TIMESTAMP NOT NULL,
-    CONSTRAINT event_id_not_empty CHECK (event_id <> ''),
-    CONSTRAINT name_not_empty CHECK (name <> ''),
-    CONSTRAINT date_key_matches CHECK (
-        date_key = year(event_date) * 10000 + month(event_date) * 100 + day(event_date))
+    loaded_at          TIMESTAMP NOT NULL
 ) USING DELTA
 """)
+# CHECK constraints cannot be declared inside CREATE TABLE on Databricks ("Only PRIMARY KEY and FOREIGN KEY
+# constraints are currently supported" there), so they are added with ALTER TABLE. Re-running is safe: a constraint
+# that already exists is skipped.
+for _name, _expr in [
+    ("event_id_not_empty", "event_id <> ''"),
+    ("name_not_empty", "name <> ''"),
+    ("date_key_matches", "date_key = year(event_date) * 10000 + month(event_date) * 100 + day(event_date)"),
+]:
+    try:
+        spark.sql(f"ALTER TABLE {T('fact_events')} ADD CONSTRAINT {_name} CHECK ({_expr})")
+    except Exception as _exc:  # noqa: BLE001
+        if "already exist" not in str(_exc).lower():
+            raise
 spark.sql(f"""
 CREATE TABLE IF NOT EXISTS {T('silver_run_log')} (
     run_at                  TIMESTAMP,
