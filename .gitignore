@@ -26,3 +26,6 @@ dashboard/.next/
 
 # Files parked for manual deletion
 _to_delete/
+
+# mcp
+.mcp.json

@@ -133,6 +133,66 @@ def list_events(conn, month: Optional[str], category: Optional[str], page: int) 
     return total, rows
 
 
+def escape_like(text: str) -> str:
+    """Make user text literal inside a LIKE pattern (used with ESCAPE '\\')."""
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def search_events(
+    conn,
+    q: Optional[str],
+    group: Optional[str],
+    category: Optional[str],
+    month: Optional[str],
+    limit: int,
+) -> tuple[int, list[dict]]:
+    """Return (total matches, up to `limit` rows), newest first.
+
+    q matches the event name and group the group name, both as case-insensitive
+    substrings. The catch-all group is never matched by name. category is a
+    case-insensitive exact match; month is 'YYYY-MM' (already validated).
+    """
+    conditions, params = [], []
+    if q:
+        conditions.append("f.name ILIKE %s ESCAPE '\\'")
+        params.append(f"%{escape_like(q)}%")
+    if group:
+        conditions.append("g.group_name ILIKE %s ESCAPE '\\' AND NOT g.is_catch_all")
+        params.append(f"%{escape_like(group)}%")
+    if category:
+        conditions.append("lower(c.event_category_name) = lower(%s)")
+        params.append(category)
+    if month:
+        first_day = date.fromisoformat(month + "-01")
+        conditions.append("f.event_date >= %s AND f.event_date < (%s::date + interval '1 month')")
+        params += [first_day, first_day]
+    where = ("WHERE " + " AND ".join(conditions)) if conditions else ""
+
+    total = _fetch_one(
+        conn,
+        f"""
+        SELECT count(*) AS n
+        FROM fact_events f
+        JOIN dim_event_category c ON c.event_category_id = f.event_category_id
+        JOIN dim_group          g ON g.group_id          = f.group_id
+        {where}
+        """,
+        tuple(params),
+    )["n"]
+
+    rows = _fetch_all(
+        conn,
+        f"""
+        {EVENT_SELECT}
+        {where}
+        ORDER BY f.event_date DESC, f.event_id DESC
+        LIMIT %s
+        """,
+        tuple(params) + (limit,),
+    )
+    return total, rows
+
+
 def get_event(conn, event_id: str) -> Optional[dict]:
     return _fetch_one(conn, f"{EVENT_SELECT} WHERE f.event_id = %s", (event_id,))
 
