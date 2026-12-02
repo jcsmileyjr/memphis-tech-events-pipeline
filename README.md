@@ -113,6 +113,7 @@ Read-only FastAPI service (default port 8000). It connects with a database user 
 | Endpoint | Returns |
 |---|---|
 | `GET /events` | Paginated events (100 per page, newest first). Optional `month` (`YYYY-MM`) and `category` filters. |
+| `GET /events/search` | Up to `limit` (1–25, default 10) events, newest first, filtered by name (`q`), `group`, `category` and `month`. Built for the [MCP server](#mcp-server). |
 | `GET /events/{event_id}` | One event. |
 | `GET /stats/events-per-month` | Event counts per month, zero-filled between the first and last month. |
 | `GET /stats/events-per-category` | All-time event counts per category. |
@@ -124,6 +125,27 @@ Read-only FastAPI service (default port 8000). It connects with a database user 
 ## Dashboard
 
 A single-page Next.js app. A Server Component fetches from the API on the server and passes the data to Recharts client components, so the browser never calls the API directly and no CORS configuration is needed. Each chart is titled with the question it answers, shows its own error or empty state, and includes a note about its data limits (group coverage, excluded times). Details in [docs/dashboard-design.md](docs/dashboard-design.md).
+
+## MCP server
+
+A small, read-only [MCP](https://modelcontextprotocol.io) server that lets an AI assistant answer questions about the events data. It runs locally over stdio, started by the AI client on demand, and gets its data by calling the API above with GET requests. It holds no database credentials. Design, setup and demo steps: [docs/mcp-server.md](docs/mcp-server.md).
+
+| Tool | Answers |
+|---|---|
+| `search_events` | Find or list events by name, group, category or month (default 10 rows, maximum 25). |
+| `events_per_month` | Events per calendar month, optionally within a month range (most recent 36 months at most). |
+| `trending_groups` | Groups ranked by number of events in the last N days (1–730). Counts events only, not RSVPs, attendance or engagement, which the data does not contain. |
+
+How it stays safe:
+
+- **No write path.** The server has no database driver. It sends GET only, to three allowlisted paths on this computer, and the API behind it uses the `SELECT`-only role. Tests fail if write-capable code, a fourth tool, or a non-GET request appears.
+- **Validated inputs.** Text is length-limited and restricted to a safe character set, months must be `YYYY-MM`, and numbers must be whole numbers in range. Bad input comes back as a plain tool error.
+- **Row-limited results.** A `limit` above 25 is capped at 25 and the result says so. Results report `truncated` when there is more.
+- **No secrets.** The server reads no `.env` file and no database variable. A test scans its files and docs for credentials and checks that no `.env` is tracked.
+
+![An AI assistant answering a question about Memphis tech groups using the memphis-events tools](docs/images/mcp-demo.png)
+
+*An AI assistant asked which groups hosted the most events in the last 60 days and how many events there were per month. It called `trending_groups` and `events_per_month`, then reported 76 events in the window with 75 in a group, and the monthly counts.*
 
 ## Project structure
 
@@ -140,6 +162,7 @@ Everything lives at the repository root. Run every command below from the root.
 │   ├── create_tables.sql
 │   └── create_api_user.sql
 ├── api/                  FastAPI service
+├── mcp_server/           read-only MCP server (calls the API)
 ├── dashboard/            Next.js dashboard
 ├── databricks/           Databricks (Free Edition) bronze/silver/gold notebooks; not run by CI
 ├── data/
@@ -198,7 +221,8 @@ Everything lives at the repository root. Run every command below from the root.
 - **No RSVP or engagement data.** The source does not contain counts.
 - **A re-created Contentful entry gets a new ID.** The old row is flagged inactive and the new one is inserted as a separate event.
 - **The API and dashboard run locally** against the hosted database. They are not deployed.
-- **Tests cover the pipeline only.** A small pytest suite covers the cleaning rules, the loader's validation and guards, and re-run behavior against a database. It runs on every push and pull request. The API and dashboard have no automated tests.
+- **Tests cover the pipeline, the MCP server and the search endpoint.** A pytest suite covers the cleaning rules, the loader's validation and guards, re-run behavior against a database, the MCP tools (inputs, outputs, limits, read-only guarantees) and `GET /events/search`. It runs on every push and pull request. The other API endpoints and the dashboard have no automated tests.
+- **The MCP server is local only.** There is no hosting, authentication or remote transport, and it needs the API running.
 - **GitHub disables scheduled workflows after 60 days without repository activity,** and the free Supabase project can pause when idle. Either one stops the weekly load until I re-enable it.
 
 ## Running the tests
@@ -265,6 +289,7 @@ Free Edition limits that shape the design (checked against the official docs on 
 - [Databricks layer](databricks/README.md)
 - [Schema design](docs/schema-design.md)
 - [API design](docs/api-design.md)
+- [MCP server](docs/mcp-server.md)
 - [Dashboard design](docs/dashboard-design.md)
 - [Case study](docs/case-study.md)
 

@@ -67,15 +67,29 @@ the warehouse. About 9% of events have no group; they are not ranked, and
    .\.venv\Scripts\python.exe -m uvicorn api.main:app
    ```
 
-3. Register the server with Claude Code (use your own full path to the venv's
-   `python.exe`):
+3. Register the server. Either create a `.mcp.json` file in the repo root (use your
+   own full paths; it is machine-specific, so do not commit it):
+
+   ```json
+   {
+     "mcpServers": {
+       "memphis-events": {
+         "command": "C:\\path\\to\\repo\\.venv\\Scripts\\python.exe",
+         "args": ["-m", "mcp_server"],
+         "cwd": "C:\\path\\to\\repo"
+       }
+     }
+   }
+   ```
+
+   or, if the `claude` command-line tool is installed, run this from the repo root:
 
    ```powershell
    claude mcp add memphis-events -- C:\path\to\repo\.venv\Scripts\python.exe -m mcp_server
    ```
 
-   Run that from the repo root so `mcp_server` is importable (or set the working
-   directory in your client's config). The client starts and stops the server itself.
+   Start a new session in the repo folder so the client reads it, and approve the
+   server when asked. The client starts and stops the server itself.
 
 4. Ask a question, for example: *Which Memphis tech groups hosted the most events in
    the last 60 days, and how many events were there per month this year? Say how much
