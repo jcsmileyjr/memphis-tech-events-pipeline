@@ -22,6 +22,12 @@ class EventPage(BaseModel):
     items: list[Event]
 
 
+class EventSearchPage(BaseModel):
+    total: int  # all matches, not just the rows returned
+    limit: int  # the row cap that was applied
+    items: list[Event]
+
+
 class MonthCount(BaseModel):
     month: str  # YYYY-MM
     event_count: int

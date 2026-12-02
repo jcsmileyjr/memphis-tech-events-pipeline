@@ -89,6 +89,23 @@ Paginated event list. Both filters are optional and can be combined.
 }
 ```
 
+### `GET /events/search?q=&group=&category=&month=&limit=10`
+
+Search for the MCP server (see `mcp-server.md`). All parameters are optional and
+combine with AND. Newest first, same event shape and ordering as `/events`.
+
+- `q`: event name contains (case-insensitive), 1–100 characters. `%` and `_` are
+  treated as plain characters.
+- `group`: group name contains (case-insensitive), 1–100 characters. The catch-all
+  "Random Group" is never matched by name.
+- `category`: case-insensitive exact match, 1–50 characters.
+- `month`: `YYYY-MM`, same rule as `/events`.
+- `limit`: 1–25 (default 10); outside the range → **422**. There is no paging.
+
+Returns `{total, limit, items}`: `total` counts every match, `items` holds at most
+`limit` events. Declared before `/events/{event_id}` so `search` is not read as an
+event id.
+
 ### `GET /events/{event_id}`
 
 One event in the event shape (see above). **404** `{"detail": "Event not found"}`
