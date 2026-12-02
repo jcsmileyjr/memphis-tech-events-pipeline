@@ -3,7 +3,7 @@
 [![Tests](https://github.com/jcsmileyjr/memphis-tech-events-pipeline/actions/workflows/tests.yml/badge.svg)](https://github.com/jcsmileyjr/memphis-tech-events-pipeline/actions/workflows/tests.yml)
 [![Weekly pipeline](https://github.com/jcsmileyjr/memphis-tech-events-pipeline/actions/workflows/pipeline.yml/badge.svg)](https://github.com/jcsmileyjr/memphis-tech-events-pipeline/actions/workflows/pipeline.yml)
 
-A data pipeline, PostgreSQL warehouse, read-only API, and dashboard built on real Memphis tech event data from the [Memphis Tech Scene](https://memphistechscene.com) newsletter.
+A data pipeline, PostgreSQL warehouse, read-only API, dashboard, and read-only MCP server built on real Memphis tech event data from the [Memphis Tech Scene](https://memphistechscene.com) newsletter.
 
 ![Dashboard screenshot](./dashboard.png)
 
@@ -16,6 +16,7 @@ Event listings for the Memphis Tech Scene newsletter live in Contentful, a CMS b
 - **Loads** the result into a PostgreSQL star schema (hosted on Supabase) with re-runnable upserts.
 - **Serves** summary statistics through a read-only FastAPI service.
 - **Displays** the answers in a Next.js dashboard.
+- **Exposes** the data to AI assistants through a read-only [MCP server](#mcp-server) (search events, events per month, trending groups).
 
 The dashboard answers four questions: how many events happen per month, which categories dominate, which groups are most active, and what time of day events usually start.
 
@@ -31,11 +32,13 @@ flowchart LR
     F --> G[(PostgreSQL<br/>star schema, hosted on Supabase)]
     G --> H[FastAPI<br/>read-only user]
     H --> I[Next.js dashboard]
+    H --> J[MCP server<br/>stdio, GET only]
+    J --> K[AI assistant]
 ```
 
 Each stage writes its output to disk or the database, so any stage can be re-run without repeating the ones before it. The raw snapshot is never edited after it is written.
 
-**Stack:** Python 3.13 (pandas, psycopg2, FastAPI, Pydantic, Uvicorn) · PostgreSQL (developed locally on 18, now hosted on Supabase) · Next.js 16 with React 19, TypeScript, Tailwind CSS, and Recharts.
+**Stack:** Python 3.13 (pandas, psycopg2, FastAPI, Pydantic, Uvicorn, MCP SDK) · PostgreSQL (developed locally on 18, now hosted on Supabase) · Next.js 16 with React 19, TypeScript, Tailwind CSS, and Recharts.
 
 ## Key numbers
 
