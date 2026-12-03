@@ -50,6 +50,8 @@ in the tooltip and the accessible table).
   would reshape the API data, and the counts are small (0-14 AI events a month).
   A month with no events has `ai_share: null`: the line breaks and the table says "n/a".
 
+  ![AI events per month as blue bars and AI's share of all events as an orange line; the latest month is a hatched bar with a hollow marker because it still has upcoming events](images/ai-share-chart.png)
+
 ## Why the data is fetched on the server
 
 `app/page.tsx` is a Server Component. `lib/api.ts` calls the API from the Next.js

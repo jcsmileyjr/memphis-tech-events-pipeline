@@ -8,7 +8,7 @@ The pipeline runs weekly, validates the data before loading it, prevents duplica
 
 **Links:** [Code on GitHub](https://github.com/jcsmileyjr/memphis-tech-events-pipeline) · [Test and pipeline runs](https://github.com/jcsmileyjr/memphis-tech-events-pipeline/actions)
 
-![Dashboard screenshot](images/dashboard.png)
+![The Memphis Tech Events dashboard: a total card and five charts, ending with AI events per month and AI's share of all events](images/dashboard.png)
 
 ---
 

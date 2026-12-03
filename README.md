@@ -5,7 +5,7 @@
 
 A data pipeline, PostgreSQL warehouse, read-only API, dashboard, and read-only MCP server built on real Memphis tech event data from the [Memphis Tech Scene](https://memphistechscene.com) newsletter.
 
-![Dashboard screenshot](./dashboard.png)
+![The Memphis Tech Events dashboard: a total card and five charts, ending with AI events per month and AI's share of all events](./dashboard.png)
 
 ## What it does
 
