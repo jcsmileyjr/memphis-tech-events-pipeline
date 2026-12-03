@@ -126,6 +126,42 @@ gaps. Months are derived from `event_date`. Not paginated.
 ]
 ```
 
+### `GET /stats/ai-events-per-month`
+
+Per month, in chronological order: `{month, event_count, ai_count, ai_share,
+ai_keyword_only_count, has_upcoming_events}`. Same month series as
+`/stats/events-per-month` (first to last event month, zero-event months included).
+
+An event is an **AI event** if its category is `AI` **or** its **name** contains one
+of these as a whole word, case-insensitively: `AI`, `LLM(s)`, `GPT`, `machine
+learning`, `artificial intelligence`, `agent`, `agents`, `agentic`, `AgentCamp`,
+`Copilot`, `RAG`, `NotebookLM`, `Gemini`, `Claude`, `Foundry`. An event that matches
+both is counted once. Matching happens at query time (`AI_KEYWORD_PATTERN` in
+`api/db.py`, Postgres `\m ... \M` word boundaries, passed as a parameter); nothing is
+stored. Whole words keep "ai" out of "maintain", "email" and "training". The
+description is **not** searched: it mentions AI in passing too often (a mock-interview
+event's description mentions "AI engineers"), so including it adds false positives.
+
+- `ai_share` is `ai_count / event_count` as a fraction 0-1 (4 decimals), `null` when
+  the month has no events. The field is always present.
+- `ai_keyword_only_count` is the part of `ai_count` outside the AI category.
+- `has_upcoming_events` is true when the month has an event on or after today
+  (Memphis local time), so its counts are provisional. The first month is not flagged
+  although it starts partway through (the data begins on 5 Sep 2025).
+
+```json
+[
+  {"month": "2026-04", "event_count": 45, "ai_count": 14, "ai_share": 0.3111,
+   "ai_keyword_only_count": 9, "has_upcoming_events": false},
+  {"month": "2026-12", "event_count": 19, "ai_count": 6, "ai_share": 0.3158,
+   "ai_keyword_only_count": 2, "has_upcoming_events": true}
+]
+```
+
+(Real data as of 2026-12-03: 107 of 469 events are AI events, 64 of them by keyword
+only.) The AI category alone understates AI: 39 of its 43 events are one group, and
+none were filed in it from 2025-11 to 2026-02, although AI-titled events exist then.
+
 ### `GET /stats/events-per-category`
 
 All-time event count per category, highest first (ties by name). No window, so it
@@ -137,7 +173,7 @@ events are included with 0. Not paginated.
   {"event_category": "Networking", "event_count": 221},
   {"event_category": "Tech Talk", "event_count": 100},
   {"event_category": "Workshop", "event_count": 44},
-  "... 4 more categories, down to AI with 4 ..."
+  "... 4 more categories, down to AI with 43 ..."
 ]
 ```
 
@@ -258,7 +294,10 @@ password placeholder. Even if the API had a bug, the database would refuse write
 - No RSVP or attendance data exists in the warehouse, so none is served and
   "trending" means number of events only.
 - Only a few fields per event are returned; there is no description or time on
-  individual events. Time of day is only available aggregated, via
+  individual events (the description is never used by the AI-event match).
+- "AI event" is a name-keyword heuristic on top of an inconsistently applied category;
+  it can miss AI events whose name uses a term not on the list and can match a
+  non-AI event that happens to use one. Time of day is only available aggregated, via
   `/stats/events-per-hour`.
 - The trending endpoints are windowed (`days` max 730). Today 730 days reaches back
   before the first event, but from about 2027-09 it will start cutting off the

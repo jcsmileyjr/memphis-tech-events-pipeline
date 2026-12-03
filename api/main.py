@@ -11,6 +11,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query
 
 from api import db
 from api.models import (
+    AiMonth,
     CategoryCount,
     Event,
     EventsPerHour,
@@ -69,6 +70,11 @@ def get_event(event_id: str, conn=Depends(db.get_conn)):
 @app.get("/stats/events-per-month", response_model=list[MonthCount])
 def events_per_month(conn=Depends(db.get_conn)):
     return db.events_per_month(conn)
+
+
+@app.get("/stats/ai-events-per-month", response_model=list[AiMonth])
+def ai_events_per_month(conn=Depends(db.get_conn)):
+    return db.ai_events_per_month(conn)
 
 
 @app.get("/stats/events-per-category", response_model=list[CategoryCount])

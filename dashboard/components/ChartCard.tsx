@@ -9,7 +9,7 @@ type Props = {
   /** Visible data note (coverage, exclusions). */
   note?: ReactNode;
   /** Column headers and rows of the chart data, exposed to screen readers. */
-  table: { headers: [string, string]; rows: [string | number, number][] };
+  table: { headers: string[]; rows: (string | number | null)[][] };
   children: ReactNode;
 };
 
@@ -32,15 +32,20 @@ export default function ChartCard({ id, question, summary, note, table, children
         <caption>{question}</caption>
         <thead>
           <tr>
-            <th scope="col">{table.headers[0]}</th>
-            <th scope="col">{table.headers[1]}</th>
+            {table.headers.map((header) => (
+              <th key={header} scope="col">
+                {header}
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody>
-          {table.rows.map(([label, value]) => (
-            <tr key={label}>
+          {table.rows.map(([label, ...values], index) => (
+            <tr key={`${label}-${index}`}>
               <th scope="row">{label}</th>
-              <td>{value}</td>
+              {values.map((value, column) => (
+                <td key={column}>{value ?? "n/a"}</td>
+              ))}
             </tr>
           ))}
         </tbody>

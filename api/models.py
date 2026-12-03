@@ -33,6 +33,15 @@ class MonthCount(BaseModel):
     event_count: int
 
 
+class AiMonth(BaseModel):
+    month: str  # YYYY-MM
+    event_count: int  # all events that month
+    ai_count: int  # AI category OR an AI keyword in the name (each event once)
+    ai_share: Optional[float] = None  # ai_count / event_count, 0-1; null when event_count is 0 (always present)
+    ai_keyword_only_count: int  # part of ai_count outside the AI category
+    has_upcoming_events: bool  # month still has events on/after today, so counts are provisional
+
+
 class GroupCount(BaseModel):
     group_name: str
     event_count: int
