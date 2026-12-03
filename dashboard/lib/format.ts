@@ -5,6 +5,11 @@ export function percent(part: number, whole: number): string {
   return `${((part / whole) * 100).toFixed(1)}%`;
 }
 
+/** 0.3111 -> "31.1%"; null (a month with no events) -> "n/a" */
+export function shareLabel(share: number | null): string {
+  return share === null ? "n/a" : `${(share * 100).toFixed(1)}%`;
+}
+
 /** 18 -> "6 PM" */
 export function hourLabel(hour: number): string {
   const suffix = hour >= 12 ? "PM" : "AM";

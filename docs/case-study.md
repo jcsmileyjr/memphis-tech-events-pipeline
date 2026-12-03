@@ -1,14 +1,14 @@
-# Building a Production-Style Data Pipeline for 450 Memphis Tech Events
+# Building a Production-Style Data Pipeline for 469 Memphis Tech Events
 
 **Python ETL → PostgreSQL warehouse → FastAPI → Next.js dashboard → GitHub Actions → Docker**
 
-I built an automated data pipeline that turns 450 Memphis Tech Scene event listings from a publishing CMS into a clean, queryable PostgreSQL warehouse, then serves that data through an API and dashboard.
+I built an automated data pipeline that turns 469 Memphis Tech Scene event listings from a publishing CMS into a clean, queryable PostgreSQL warehouse, then serves that data through an API, a dashboard and a read-only MCP server for AI assistants.
 
 The pipeline runs weekly, validates the data before loading it, prevents duplicate records on re-runs, and fails the workflow when rows are rejected.
 
 **Links:** [Code on GitHub](https://github.com/jcsmileyjr/memphis-tech-events-pipeline) · [Test and pipeline runs](https://github.com/jcsmileyjr/memphis-tech-events-pipeline/actions)
 
-![Dashboard screenshot](images/dashboard.png)
+![The Memphis Tech Events dashboard: a total card and five charts, ending with AI events per month and AI's share of all events](images/dashboard.png)
 
 ---
 
@@ -19,21 +19,22 @@ The pipeline runs weekly, validates the data before loading it, prevents duplica
 - **Data quality:** audited the source data before writing cleaning rules
 - **Reliability:** re-runnable loads, validation guards, a rejected-row gate, and run summaries
 - **Automation:** pytest and GitHub Actions on every push and pull request, plus a scheduled weekly pipeline
-- **Delivery:** a read-only FastAPI service and a Next.js dashboard
+- **Delivery:** a read-only FastAPI service, a Next.js dashboard and a read-only MCP server
 - **Infrastructure:** a Docker image built and checked in CI
 
 ## Results at a glance
 
 | Result | Outcome |
 |---|---|
-| Events loaded | **450** across 16 months |
+| Events loaded | **469** across 16 months |
 | Duplicate protection | A second identical load inserted **0** new rows |
 | Data quality | About **9%** of event-type values needed standardizing |
 | Time cleanup | **18** inconsistent start times standardized in the latest run |
 | Automation | Weekly scheduled pipeline with a run summary |
 | Failure protection | The workflow fails when any row is rejected |
 | API | Read-only FastAPI service |
-| Dashboard | Next.js dashboard answering four analytical questions |
+| Dashboard | Next.js dashboard answering five analytical questions, including whether AI is growing or everything is |
+| MCP server | Read-only, three tools, GET requests only, no database credentials |
 
 ---
 
@@ -88,6 +89,7 @@ flowchart LR
     F --> G[(PostgreSQL<br/>star schema, hosted on Supabase)]
     G --> H[FastAPI<br/>read-only DB user]
     H --> I[Next.js dashboard]
+    H --> J[MCP server<br/>read-only, stdio]
 ```
 
 Each stage has one responsibility and can be re-run without repeating the ones before it.
@@ -114,6 +116,7 @@ The separation is intentional: the test workflow never receives real credentials
 **Warehouse:** Supabase-hosted PostgreSQL
 **API:** FastAPI, Pydantic
 **Frontend:** Next.js 16, React 19, TypeScript, Tailwind CSS, Recharts
+**AI access:** Python MCP SDK (FastMCP), read-only
 **Testing:** pytest
 **Automation:** GitHub Actions
 **Containerization:** Docker
@@ -147,7 +150,7 @@ The schema was designed around four questions:
 - Which groups are most active?
 - What time of day do events usually start?
 
-That kept the warehouse focused on real analytical needs instead of modeling every field just because the source had it. Dates are stored as a `DATE` plus a nullable `TIME`, matching the source (a date and a Memphis wall-clock time). A missing time stays NULL and no time zone conversion can shift an evening event to the next day.
+That kept the warehouse focused on real analytical needs instead of modeling every field just because the source had it. A fifth question, "Is AI growing, or is everything?", was added later with **no schema or pipeline change**: the category and the event name were already in the star schema, so it needed one new read-only query. Dates are stored as a `DATE` plus a nullable `TIME`, matching the source (a date and a Memphis wall-clock time). A missing time stays NULL and no time zone conversion can shift an evening event to the next day.
 
 ---
 
@@ -159,9 +162,9 @@ The audit showed that several assumptions about the source were wrong. For examp
 
 - Event types appeared in several formats: `In Person`, `INPERSON`, `VIRTUAL`.
 - Start times appeared as `18:00`, `9:15`, `0900`, `1730`, `4PM`, and `11AM`.
-- The group field was more complete than I expected. Every event had a group ID, but 40 of the latest 450 used the source's "Random Group" catch-all, so 410 (91.1%) have a real group.
+- The group field was more complete than I expected. Every event had a group ID, but 40 of the latest 469 used the source's "Random Group" catch-all, so 429 (91.5%) have a real group.
 - RSVP data was a registration link, not an attendance count, so it could not support engagement analysis.
-- Only 4 events were labeled AI even though more were AI-focused. I relabeled them at the source, and the latest run shows 39.
+- Only 4 events were labeled AI even though more were AI-focused. I relabeled them at the source, and the AI category now holds 43. It is still applied inconsistently: 39 of those 43 belong to one group, and none were filed as AI from November 2025 to February 2026 even though AI-titled events exist in those months. The same radio show was category AI one week and Networking the next. That is why the AI chart (section 7) also matches keywords in event names instead of trusting the category alone.
 
 Instead of hiding those problems inside transformation code, I used the audit to decide what the pipeline should do.
 
@@ -175,7 +178,7 @@ The pipeline converts mixed time formats into `HH:MM`. One `23:59` value looked 
 
 ### What the warehouse shows
 
-Event types are mostly In-Person (364), then Virtual (70) and Hybrid (16). Networking leads categories with 180 events, then Tech Talk (109) and Workshop (46). Events peak at 45 in April 2026, and the most active group is Midsouth Makers with 54.
+Event types are mostly In-Person (379), then Virtual (74) and Hybrid (16). Networking leads categories with 191 events, then Tech Talk (109) and Workshop (49). Events peak at 45 in April 2026, and the most active group is Midsouth Makers with 58. By category or name, 107 of the 469 events are about AI. AI was 7-20% of each month's events from September 2025 to February 2026 and 23-40% from March 2026 on (May, at 5.7%, is the exception). Months hold only a few dozen events, so that is a description, not a trend line.
 
 ---
 
@@ -192,7 +195,7 @@ The loader uses the source event ID as the key and performs an upsert. I verifie
 | First load | 450 inserted, 0 updated |
 | Second load of the same data | 0 inserted, 450 updated |
 
-The warehouse stayed at 450 events. That test matters because "re-runnable" is only a design claim until the second run proves it.
+The warehouse stayed at 450 events (its size at the time). That test matters because "re-runnable" is only a design claim until the second run proves it.
 
 ### Protecting against bad extracts
 
@@ -240,9 +243,23 @@ The pipeline has a multi-stage Dockerfile. The runtime image runs as a non-root 
 
 A read-only FastAPI service sits on top of the warehouse. Its database user has `SELECT` access only, so a bug or malformed request cannot modify the warehouse.
 
-The main endpoints provide paginated events, a single event, events per month, events per category, events by start hour, recent activity by group and by category, and health status. "Trending" means event counts over a recent window (90 days by default), because the source has no RSVP numbers and popularity can't be measured.
+The main endpoints provide paginated events, a single event, events per month, AI events per month, events per category, events by start hour, recent activity by group and by category, and health status. "Trending" means event counts over a recent window (90 days by default), because the source has no RSVP numbers and popularity can't be measured.
 
-The dashboard is a Next.js application that answers the four questions the warehouse was designed around. It fetches from the API in Server Components, so the browser never calls the API directly. Each chart handles its own error and empty states and notes the limits of its data.
+The dashboard is a Next.js application that answers five questions: the four the warehouse was designed around, plus whether AI is growing or everything is. It fetches from the API in Server Components, so the browser never calls the API directly. Each chart handles its own error and empty states and notes the limits of its data.
+
+### AI events over time
+
+The fifth chart shows AI events per month as bars and AI's share of all events as a line. The share matters because it separates "AI is growing" from "everything is growing".
+
+An event counts as AI if its category is AI, or its name contains a keyword as a whole word (AI, LLM, GPT, machine learning, artificial intelligence, agent, agentic, and product names such as Copilot, Gemini and Claude). The match runs at query time, so nothing is stored in the warehouse and the rule can change without reloading data. By this rule 107 of the 469 events are AI events, and 64 of those matched by keyword only.
+
+The page shows its own uncertainty. The note states the definition and the keyword-only count. The latest month still has upcoming events, so it is a hatched bar with a hollow marker. The share is not smoothed, because smoothing would reshape the API's data and the counts are small.
+
+![AI events per month as blue bars and AI's share of all events as an orange line; the latest month is a hatched bar with a hollow marker because it still has upcoming events](images/ai-share-chart.png)
+
+### MCP server
+
+A small read-only [MCP](https://modelcontextprotocol.io) server lets an AI assistant ask questions about the events (search events, events per month, trending groups). It runs locally over stdio and calls the existing API with GET requests, so it holds no database driver and no credentials. Inputs are validated and length-limited, results are row-capped, and tests fail if write-capable code or a fourth tool appears. It does not expose the AI-over-time endpoint. Details: [mcp-server.md](mcp-server.md).
 
 ---
 
@@ -264,6 +281,21 @@ I removed RSVP-based questions because the source held registration links, not a
 
 ### Keep the API narrow
 The API is built around the dashboard's actual needs, not every warehouse field.
+
+### Define "AI event" at query time
+The rule lives in one place in the API (a pattern plus the category), not in the pipeline or a stored column, so changing it needs no reload and no schema change.
+
+### Match whole words in names only
+A naive substring match added 54 wrong events (for example "email" and "training" contain "ai"). Searching event descriptions added 41 more hits, and about half looked wrong: a mock-interview event mentions "AI engineers" in passing. Whole words in names stay readable and explainable.
+
+### Add product terms instead of an exclusion list
+Names such as "GitHub Copilot in 2026" or "Working with Claude Cowork" never say "AI". Adding the product terms found 10 correct events. An exclusion list for false positives would need constant upkeep and hide judgment calls, so I did not build one. A wrong category is better fixed in the source.
+
+### Show the uncertainty
+The AI chart prints its definition, how many events matched by keyword only, and marks the provisional month, instead of presenting one clean number.
+
+### Give AI assistants read-only access through the API
+The MCP server calls the API, not the database, so it inherits the `SELECT`-only account and needs no database credentials of its own.
 
 ### Use a read-only database account
 The API only needs `SELECT`, so it has no permission to modify data.
@@ -287,6 +319,9 @@ Several decisions were mine and changed the implementation:
 - I limited the API to what the dashboard needs.
 - I chose Next.js after trying Power BI and not getting on with its workflow.
 - I ran the load twice against the hosted database to verify the re-run behavior myself.
+- For the AI chart, I had the work done in gated phases: read-only queries first, a written proposal I approved, then implementation.
+- I chose to add product terms to the keyword list instead of searching descriptions or maintaining an exclusion list, after seeing which events each option added.
+- I ran the new database tests against a local PostgreSQL myself.
 
 The important part was not generating code quickly. It was **reviewing the output against the data and overriding the implementation when the evidence required it.**
 
@@ -299,6 +334,9 @@ Several assumptions in my original project brief were wrong. Measuring the real 
 
 ### Test behavior, not just code paths
 Loading the same data twice and checking that no duplicates appear proves more than checking that an upsert function exists.
+
+### Check how a label is used before charting it
+The AI category alone would have shown zero AI events for four months, which measures how events were labeled, not what happened. Querying the data first showed that, and led to matching names too.
 
 ### A successful process can still produce a bad result
 The rejected-row gate exists because a job that exits cleanly can still leave incomplete output.
@@ -318,13 +356,14 @@ This project is intentionally not presented as a finished production platform.
 - Historical data begins in September 2025.
 - Only a start time is stored, with no end time, venue or address.
 - Removed-event handling is implemented but hasn't been exercised against a real removal.
-- Tests cover the pipeline only, not the API or dashboard.
+- Tests cover the pipeline, the MCP server, the search endpoint and the AI-events endpoint. The other API endpoints and the dashboard have no automated tests.
+- "AI event" is a name-keyword heuristic on top of an inconsistent category. It can miss AI events whose names use a term not on the list, and can match one that is not about AI. The latest month is provisional, and the first month starts partway through.
 - The Docker image is not used by the weekly run.
 - There is no alerting beyond a failed GitHub Actions run.
 
 ### Next
 
-1. Add API tests.
+1. Add tests for the remaining API endpoints and the dashboard.
 2. Add a Power BI report on the same warehouse.
 3. Run the weekly pipeline from the Docker image, or remove the unused image.
 4. Add stronger operational alerting.
@@ -392,7 +431,7 @@ Postgres, for comparison, reported 0 inserted and N updated on a re-run of the s
 
 ### What this does not show
 
-Free Edition is serverless-only with a fair-use quota and no scheduling here, so this is a one-off, manually run layer, not a second production pipeline. It does not replace Postgres, and it makes no live connection to Supabase or Contentful.
+Free Edition is serverless-only with a fair-use quota and no scheduling here, so this is a one-off, manually run layer, not a second production pipeline. It does not replace Postgres, and it makes no live connection to Supabase or Contentful. The gold layer still has the four original dashboard queries; the AI-over-time question exists only in the API and dashboard.
 
 ---
 
@@ -402,7 +441,7 @@ The sections below are for readers who want implementation-level detail.
 
 ## Data audit
 
-The first audit covered 435 entries from the 2026-10-29 snapshot. The latest snapshot has 450.
+The first audit covered 435 entries from the 2026-10-29 snapshot. The latest snapshot has 469 events; the "latest run" counts below come from the earlier 450-event run.
 
 - **Event type:** 6 distinct values where 3 were expected. 38 of 435 rows (about 9%) needed normalization. The latest run standardized 39 values.
 - **Event category:** 9 distinct values where 7 were expected. `WORKSHOP` and `Tech TalkNetworking` (two categories run together) were the errors. I mapped the second to "Tech Talk", a judgment call I documented.
@@ -415,7 +454,7 @@ The first audit covered 435 entries from the 2026-10-29 snapshot. The latest sna
 
 | Table | Rows | Purpose |
 |---|---|---|
-| `fact_events` | 450 | One row per event |
+| `fact_events` | 469 | One row per event |
 | `dim_event_type` | 3 | In-Person, Virtual, Hybrid |
 | `dim_event_category` | 7 | Networking, Tech Talk, Workshop, Entrepreneur, Conference, Hackathon, AI |
 | `dim_group` | 30 | Community groups plus the catch-all flag |
@@ -426,15 +465,17 @@ The first audit covered 435 entries from the 2026-10-29 snapshot. The latest sna
 | Endpoint | Purpose |
 |---|---|
 | `GET /events` | Paginated events with optional filters |
+| `GET /events/search` | Events filtered by name, group, category and month (built for the MCP server) |
 | `GET /events/{event_id}` | Single event |
 | `GET /stats/events-per-month` | Monthly event counts |
+| `GET /stats/ai-events-per-month` | Per month: all events, AI events (category or name keyword), AI share, keyword-only count, upcoming flag |
 | `GET /stats/events-per-category` | Category counts |
 | `GET /stats/events-per-hour` | Event counts by start hour |
 | `GET /trending/groups` | Active groups over a recent window |
 | `GET /trending/categories` | Active categories over a recent window |
 | `GET /health` | Database connectivity check |
 
-The API returns a deliberately small event shape because the dashboard is its only consumer.
+The API returns a deliberately small event shape because the dashboard and the MCP server are its only consumers.
 
 ## Problems I hit
 

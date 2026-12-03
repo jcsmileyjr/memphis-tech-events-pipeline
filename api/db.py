@@ -223,6 +223,60 @@ def events_per_month(conn) -> list[dict]:
     )
 
 
+# An "AI event" is one in the AI category OR whose NAME contains one of these as a
+# whole word (Postgres \m ... \M word boundaries, matched case-insensitively with ~*).
+# Whole words keep "ai" out of "maintain", "email" or "training". The description is
+# deliberately not searched: it mentions AI in passing too often. Passed to the query
+# as a parameter. Keep docs/api-design.md and the dashboard note in step with this list.
+AI_CATEGORY = "AI"
+AI_KEYWORD_PATTERN = (
+    r"\m(ai|llms?|gpt|machine learning|artificial intelligence|agent(s|ic)?"
+    r"|agentcamp|copilot|rag|notebooklm|gemini|claude|foundry)\M"
+)
+
+
+def ai_events_per_month(conn) -> list[dict]:
+    """Per month: all events, AI events and AI's share. Every month first..last, zeros included."""
+    return _fetch_all(
+        conn,
+        f"""
+        WITH bounds AS (
+            SELECT date_trunc('month', min(event_date))::date AS first_month,
+                   date_trunc('month', max(event_date))::date AS last_month
+            FROM fact_events
+        ),
+        months AS (
+            SELECT generate_series(first_month, last_month, interval '1 month')::date AS month_start
+            FROM bounds
+        ),
+        counts AS (
+            SELECT m.month_start,
+                   count(f.event_id)::int AS event_count,
+                   (count(f.event_id) FILTER (
+                       WHERE c.event_category_name = %s OR f.name ~* %s))::int AS ai_count,
+                   (count(f.event_id) FILTER (
+                       WHERE c.event_category_name <> %s AND f.name ~* %s))::int AS ai_keyword_only_count,
+                   COALESCE(bool_or(f.event_date >= {TODAY_SQL}), false) AS has_upcoming_events
+            FROM months m
+            LEFT JOIN fact_events f
+                   ON f.event_date >= m.month_start
+                  AND f.event_date <  m.month_start + interval '1 month'
+            LEFT JOIN dim_event_category c ON c.event_category_id = f.event_category_id
+            GROUP BY m.month_start
+        )
+        SELECT to_char(month_start, 'YYYY-MM') AS month,
+               event_count,
+               ai_count,
+               round(ai_count::numeric / NULLIF(event_count, 0), 4)::float AS ai_share,
+               ai_keyword_only_count,
+               has_upcoming_events
+        FROM counts
+        ORDER BY month_start
+        """,
+        (AI_CATEGORY, AI_KEYWORD_PATTERN, AI_CATEGORY, AI_KEYWORD_PATTERN),
+    )
+
+
 def trending_groups(conn, days: int, limit: int) -> dict:
     window = f"f.event_date >= {TODAY_SQL} - %s::int"
     totals = _fetch_one(

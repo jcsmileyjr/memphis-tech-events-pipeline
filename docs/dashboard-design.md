@@ -9,7 +9,7 @@ read-only FastAPI (`api/`, see `api-design.md`) → **dashboard**.
 It is a local portfolio piece used for screenshots and the README: no filters, no
 authentication, no deployment config, no snapshot files.
 
-## The four questions
+## The five questions
 
 Each chart's visible title is the question it answers, plus one total card.
 
@@ -20,6 +20,7 @@ Each chart's visible title is the question it answers, plus one total card.
 | 2. Which event categories dominate? | `GET /stats/events-per-category` | Horizontal bars |
 | 3. Which groups are most active? | `GET /trending/groups?days=730&limit=10` | Horizontal bars |
 | 4. What time of day do events usually happen? | `GET /stats/events-per-hour` | Column chart by hour |
+| 5. Is AI growing, or is everything? | `GET /stats/ai-events-per-month` | Bars (AI events) + line (AI share), two axes |
 
 Field names from the API are used as-is (`event_count`, `event_category`,
 `group_name`, `hour`, ...). The only transformations are display labels (e.g. hour
@@ -40,6 +41,17 @@ in the tooltip and the accessible table).
 - **Months (question 1).** Months with zero events are shown (the API fills gaps);
   the latest month may be incomplete because upcoming events are included.
 
+- **AI over time (question 5).** The visible note gives the definition (AI category,
+  or an AI keyword as a whole word in the name; descriptions are not searched), the
+  keyword list, how many AI events matched by keyword only (`ai_keyword_only_count`
+  summed), that the share is read with the counts, and which months are provisional
+  (`has_upcoming_events`: hatched bar, hollow marker). It also says the first month
+  starts partway through (5 Sep 2025). The share is shown raw, not smoothed: smoothing
+  would reshape the API data, and the counts are small (0-14 AI events a month).
+  A month with no events has `ai_share: null`: the line breaks and the table says "n/a".
+
+  ![AI events per month as blue bars and AI's share of all events as an orange line; the latest month is a hatched bar with a hollow marker because it still has upcoming events](images/ai-share-chart.png)
+
 ## Why the data is fetched on the server
 
 `app/page.tsx` is a Server Component. `lib/api.ts` calls the API from the Next.js
@@ -58,9 +70,11 @@ never calls the API.
 - `lib/api.ts` — typed fetchers returning `{ok, data}` or `{ok: false, error}`.
 - `lib/format.ts` — display-only helpers (percent, hour label, truncate).
 - `components/ChartCard.tsx` — shared section: `<h2>` question, text summary, the
-  chart, the data note and a screen-reader-only data table.
+  chart, the data note and a screen-reader-only data table (any number of columns;
+  the first cell of a row is its header, `null` shows as "n/a").
 - `components/MonthlyChart.tsx`, `CategoryChart.tsx`, `GroupChart.tsx`,
-  `HourChart.tsx` — one Recharts client component each.
+  `HourChart.tsx`, `AiShareChart.tsx` — one Recharts client component each
+  (`AiShareChart` is a bar + line chart on two axes).
 - `components/TotalCard.tsx`, `StatusNotice.tsx` (error / empty message).
 - `components/chartTheme.ts` — shared colors.
 
@@ -77,8 +91,11 @@ shows "No data yet." The page never crashes.
   with `aria-labelledby`.
 - Each chart has a short text summary, an `aria-label` on the chart wrapper, and a
   screen-reader-only data table with the exact values.
-- Values are printed on the bars, so meaning does not depend on color. One color
-  (blue-700, 6.7:1 on white) is used; text is slate-700 or darker (>= 7:1).
+- Values are printed on the bars, so meaning does not depend on color. Bars are
+  blue-700 (6.7:1 on white); the AI share line uses amber-700 (5.0:1) and differs by
+  shape (line with circle markers, right-hand axis, legend), not by color alone.
+  Provisional months use a hatched bar and a hollow marker. Text is slate-700 or
+  darker (>= 7:1).
 - Responsive: two columns on laptop widths, one on phone widths (checked at 375 px,
   no horizontal scroll).
 

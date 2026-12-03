@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import AiShareChart from "@/components/AiShareChart";
 import CategoryChart from "@/components/CategoryChart";
 import ChartCard from "@/components/ChartCard";
 import GroupChart from "@/components/GroupChart";
@@ -8,18 +9,21 @@ import StatusNotice from "@/components/StatusNotice";
 import TotalCard from "@/components/TotalCard";
 import {
   API_BASE_URL,
+  type AiMonthCount,
+  fetchAiEventsPerMonth,
   fetchEventsPerCategory,
   fetchEventsPerHour,
   fetchEventsPerMonth,
   fetchTopGroups,
   fetchTotalEvents,
 } from "@/lib/api";
-import { hourLabel, percent } from "@/lib/format";
+import { hourLabel, percent, shareLabel } from "@/lib/format";
 
 const Q_MONTH = "How many events happen per month?";
 const Q_CATEGORY = "Which event categories dominate?";
 const Q_GROUP = "Which groups are most active?";
 const Q_HOUR = "What time of day do events usually happen?";
+const Q_AI = "Is AI growing, or is everything?";
 
 // The page shell is static; the data (fetched with cache: "no-store") streams in at
 // request time inside this Suspense boundary, so the build never calls the API.
@@ -41,22 +45,23 @@ export default function Home() {
 }
 
 async function Dashboard() {
-  const [total, months, categories, groups, hours] = await Promise.all([
+  const [total, months, categories, groups, hours, aiMonths] = await Promise.all([
     fetchTotalEvents(),
     fetchEventsPerMonth(),
     fetchEventsPerCategory(),
     fetchTopGroups(),
     fetchEventsPerHour(),
+    fetchAiEventsPerMonth(),
   ]);
 
-  const everythingFailed = [total, months, categories, groups, hours].every((r) => !r.ok);
+  const everythingFailed = [total, months, categories, groups, hours, aiMonths].every((r) => !r.ok);
 
   return (
     <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
       <header>
         <h1 className="text-3xl font-bold text-slate-900">Memphis Tech Events</h1>
         <p className="mt-2 max-w-3xl text-slate-700">
-          Four questions about Memphis tech event data, answered from the read-only stats API on top of the
+          Five questions about Memphis tech event data, answered from the read-only stats API on top of the
           PostgreSQL warehouse. Data is as fresh as the last pipeline run.
         </p>
       </header>
@@ -165,11 +170,70 @@ async function Dashboard() {
             <HourChart data={hours.data.items} />
           </ChartCard>
         )}
+
+        <div className="lg:col-span-2">
+          {!aiMonths.ok ? (
+            <StatusNotice id="ai" question={Q_AI} kind="error" message={aiMonths.error} />
+          ) : aiMonths.data.length === 0 ? (
+            <StatusNotice id="ai" question={Q_AI} kind="empty" message="The API returned no months." />
+          ) : (
+            <AiSection months={aiMonths.data} />
+          )}
+        </div>
       </div>
 
       <footer className="mt-8 text-sm text-slate-700">
         Source: Contentful → extract → transform → load → PostgreSQL star schema → read-only FastAPI → this page.
       </footer>
     </main>
+  );
+}
+
+/** The "AI events over time" section: AI events per month (bars) and AI's share of all events (line). */
+function AiSection({ months }: { months: AiMonthCount[] }) {
+  const complete = months.filter((m) => m.ai_share !== null && !m.has_upcoming_events);
+  const peak = [...complete].sort((a, b) => (b.ai_share ?? 0) - (a.ai_share ?? 0))[0];
+  const partial = months.filter((m) => m.has_upcoming_events).map((m) => m.month);
+  const aiTotal = months.reduce((sum, m) => sum + m.ai_count, 0);
+  const keywordOnly = months.reduce((sum, m) => sum + m.ai_keyword_only_count, 0);
+
+  return (
+    <ChartCard
+      id="ai"
+      question={Q_AI}
+      summary={`AI events per month and AI's share of all events, from ${months[0].month} to ${months[months.length - 1].month}.${
+        peak ? ` Highest share in a complete month: ${peak.month}, ${shareLabel(peak.ai_share)}.` : ""
+      }`}
+      note={
+        <>
+          <strong>Definition:</strong> an event counts as AI if its category is AI, or its name contains one of
+          these as a whole word: AI, LLM, GPT, machine learning, artificial intelligence, agent, agentic, Copilot,
+          RAG, NotebookLM, Gemini, Claude, Foundry (descriptions are not searched). {keywordOnly} of the {aiTotal}{" "}
+          AI events matched by keyword only, because the AI category is applied inconsistently. Share = AI events
+          ÷ all events that month; read it with the counts, since a month holds only a few dozen events.
+          {partial.length > 0 && (
+            <>
+              {" "}
+              <strong>Provisional:</strong> {partial.join(", ")} still {partial.length === 1 ? "has" : "have"}{" "}
+              upcoming events (hatched bar, hollow marker).
+            </>
+          )}{" "}
+          The first month starts partway through, on 5 Sep 2025.
+        </>
+      }
+      table={{
+        headers: ["Month", "All events", "AI events", "AI share", "AI by keyword only", "Has upcoming events"],
+        rows: months.map((m) => [
+          m.month,
+          m.event_count,
+          m.ai_count,
+          shareLabel(m.ai_share),
+          m.ai_keyword_only_count,
+          m.has_upcoming_events ? "yes" : "no",
+        ]),
+      }}
+    >
+      <AiShareChart data={months} />
+    </ChartCard>
   );
 }

@@ -5,7 +5,7 @@
 
 A data pipeline, PostgreSQL warehouse, read-only API, dashboard, and read-only MCP server built on real Memphis tech event data from the [Memphis Tech Scene](https://memphistechscene.com) newsletter.
 
-![Dashboard screenshot](./dashboard.png)
+![The Memphis Tech Events dashboard: a total card and five charts, ending with AI events per month and AI's share of all events](./dashboard.png)
 
 ## What it does
 
@@ -18,7 +18,7 @@ Event listings for the Memphis Tech Scene newsletter live in Contentful, a CMS b
 - **Displays** the answers in a Next.js dashboard.
 - **Exposes** the data to AI assistants through a read-only [MCP server](#mcp-server) (search events, events per month, trending groups).
 
-The dashboard answers four questions: how many events happen per month, which categories dominate, which groups are most active, and what time of day events usually start.
+The dashboard answers five questions: how many events happen per month, which categories dominate, which groups are most active, what time of day events usually start, and whether AI is growing or everything is (AI events per month and AI's share of all events).
 
 ## Architecture
 
@@ -119,6 +119,7 @@ Read-only FastAPI service (default port 8000). It connects with a database user 
 | `GET /events/search` | Up to `limit` (1–25, default 10) events, newest first, filtered by name (`q`), `group`, `category` and `month`. Built for the [MCP server](#mcp-server). |
 | `GET /events/{event_id}` | One event. |
 | `GET /stats/events-per-month` | Event counts per month, zero-filled between the first and last month. |
+| `GET /stats/ai-events-per-month` | Per month: all events, AI events (AI category or an AI keyword in the name), AI's share, the keyword-only count and whether the month still has upcoming events. Zero-filled. |
 | `GET /stats/events-per-category` | All-time event counts per category. |
 | `GET /stats/events-per-hour` | Event counts by start hour. Events with no time are excluded and counted separately. |
 | `GET /trending/groups` | Most active groups in the last `days` (default 90, max 730), with coverage figures. |
@@ -224,7 +225,7 @@ Everything lives at the repository root. Run every command below from the root.
 - **No RSVP or engagement data.** The source does not contain counts.
 - **A re-created Contentful entry gets a new ID.** The old row is flagged inactive and the new one is inserted as a separate event.
 - **The API and dashboard run locally** against the hosted database. They are not deployed.
-- **Tests cover the pipeline, the MCP server and the search endpoint.** A pytest suite covers the cleaning rules, the loader's validation and guards, re-run behavior against a database, the MCP tools (inputs, outputs, limits, read-only guarantees) and `GET /events/search`. It runs on every push and pull request. The other API endpoints and the dashboard have no automated tests.
+- **Tests cover the pipeline, the MCP server, the search endpoint and the AI-events endpoint.** A pytest suite covers the cleaning rules, the loader's validation and guards, re-run behavior against a database, the MCP tools (inputs, outputs, limits, read-only guarantees), `GET /events/search` and `GET /stats/ai-events-per-month` (what counts as an AI event, whole-word keyword matching, zero-event months). It runs on every push and pull request. The other API endpoints and the dashboard have no automated tests.
 - **The MCP server is local only.** There is no hosting, authentication or remote transport, and it needs the API running.
 - **GitHub disables scheduled workflows after 60 days without repository activity,** and the free Supabase project can pause when idle. Either one stops the weekly load until I re-enable it.
 

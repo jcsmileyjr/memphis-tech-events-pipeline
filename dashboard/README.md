@@ -1,6 +1,6 @@
 # Memphis Events dashboard
 
-A local Next.js dashboard that reads from the read-only stats API and answers four
+A local Next.js dashboard that reads from the read-only stats API and answers five
 questions about Memphis tech event data. Design notes: [`../docs/dashboard-design.md`](../docs/dashboard-design.md).
 
 ## Run it
