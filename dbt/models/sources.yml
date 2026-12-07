@@ -1,0 +1,70 @@
+version: 2
+
+sources:
+  - name: star
+    description: The star schema created by sql/create_tables.sql and filled by load.py. dbt only reads it.
+    schema: "{{ env_var('DBT_SOURCE_SCHEMA', 'public') }}"
+    tables:
+      - name: fact_events
+        description: One row per event (grain). event_id is Contentful's sys.id.
+        columns:
+          - name: event_id
+            data_tests: [unique, not_null]
+          - name: date_key
+            data_tests:
+              - not_null
+              - relationships:
+                  arguments:
+                    to: source('star', 'dim_date')
+                    field: date_key
+          - name: event_type_id
+            data_tests:
+              - not_null
+              - relationships:
+                  arguments:
+                    to: source('star', 'dim_event_type')
+                    field: event_type_id
+          - name: event_category_id
+            data_tests:
+              - not_null
+              - relationships:
+                  arguments:
+                    to: source('star', 'dim_event_category')
+                    field: event_category_id
+          - name: group_id
+            data_tests:
+              - not_null
+              - relationships:
+                  arguments:
+                    to: source('star', 'dim_group')
+                    field: group_id
+      - name: dim_event_type
+        columns:
+          - name: event_type_id
+            data_tests: [unique, not_null]
+          - name: event_type_name
+            data_tests:
+              - unique
+              - not_null
+              - accepted_values:
+                  arguments:
+                    values: ["In-Person", "Virtual", "Hybrid"]
+      - name: dim_event_category
+        columns:
+          - name: event_category_id
+            data_tests: [unique, not_null]
+          - name: event_category_name
+            data_tests:
+              - unique
+              - not_null
+              - accepted_values:
+                  arguments:
+                    values: ["Networking", "Tech Talk", "Workshop", "Entrepreneur", "Conference", "Hackathon", "AI"]
+      - name: dim_group
+        columns:
+          - name: group_id
+            data_tests: [unique, not_null]
+      - name: dim_date
+        columns:
+          - name: date_key
+            data_tests: [unique, not_null]

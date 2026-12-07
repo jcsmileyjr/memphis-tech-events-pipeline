@@ -1,0 +1,35 @@
+version: 2
+
+models:
+  - name: mart_events_per_month
+    description: "Events per month, every month first..last, zeros included. Parallel implementation of GET /stats/events-per-month."
+    columns:
+      - name: month
+        data_tests: [unique, not_null]
+      - name: event_count
+        data_tests: [not_null]
+  - name: mart_category_type_distribution
+    description: "Event count per category x type. Summed over type it equals GET /stats/events-per-category."
+    columns:
+      - name: event_category
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Networking", "Tech Talk", "Workshop", "Entrepreneur", "Conference", "Hackathon", "AI"]
+      - name: event_type
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["In-Person", "Virtual", "Hybrid"]
+  - name: mart_trending_groups
+    description: "Events per group in the last 90 days (view, evaluated at read time), catch-all excluded. Parallel to GET /trending/groups."
+    columns:
+      - name: group_name
+        data_tests: [unique, not_null]
+  - name: mart_ai_events_per_month
+    description: "Per month: all events, AI events (category or name keyword), AI share. Parallel to GET /stats/ai-events-per-month."
+    columns:
+      - name: month
+        data_tests: [unique, not_null]

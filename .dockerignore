@@ -23,11 +23,13 @@ data/clean
 # Not part of the pipeline image
 api
 dashboard
+dbt
 docs
 **/node_modules
 _to_delete
 README.md
 LICENSE
+requirements-dbt.txt
 dashboard.png
 
 # Editor, OS, logs
