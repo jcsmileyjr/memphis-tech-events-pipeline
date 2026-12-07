@@ -1,0 +1,5 @@
+# dbt tooling, kept apart from requirements.txt so the pipeline image is unchanged.
+# Needs Python 3.13 or older (dbt-core 1.12 does not import on 3.15).
+#   pip install -r requirements-dbt.txt
+dbt-core==1.12.8
+dbt-postgres

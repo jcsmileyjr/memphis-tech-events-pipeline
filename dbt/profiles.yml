@@ -1,0 +1,26 @@
+# Switch targets with:  dbt build --target ci   |   dbt build --target supabase
+# Every value comes from an environment variable; nothing secret is stored here.
+# Marts are built in their own schema (default "analytics"), never in the star schema's
+# schema, so load.py and the read-only API role are not affected.
+memphis_events:
+  target: ci
+  outputs:
+    ci:
+      type: postgres
+      host: "{{ env_var('DBT_CI_HOST', 'localhost') }}"
+      port: "{{ env_var('DBT_CI_PORT', '5432') | as_number }}"
+      user: "{{ env_var('DBT_CI_USER', 'postgres') }}"
+      password: "{{ env_var('DBT_CI_PASSWORD') }}"
+      dbname: "{{ env_var('DBT_CI_DBNAME', 'memphis_test') }}"
+      schema: "{{ env_var('DBT_CI_SCHEMA', 'analytics') }}"
+      threads: 4
+    supabase:
+      type: postgres
+      host: "{{ env_var('DBT_SUPABASE_HOST') }}"
+      port: "{{ env_var('DBT_SUPABASE_PORT', '5432') | as_number }}"
+      user: "{{ env_var('DBT_SUPABASE_USER') }}"
+      password: "{{ env_var('DBT_SUPABASE_PASSWORD') }}"
+      dbname: "{{ env_var('DBT_SUPABASE_DBNAME', 'postgres') }}"
+      schema: "{{ env_var('DBT_SUPABASE_SCHEMA', 'analytics') }}"
+      sslmode: require
+      threads: 2

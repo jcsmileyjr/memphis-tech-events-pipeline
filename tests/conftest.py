@@ -23,7 +23,7 @@ LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 # checkout both folders exist and every one of these tests runs.
 collect_ignore = []
 if not (ROOT / "api").is_dir():
-    collect_ignore.append("test_api_search.py")
+    collect_ignore += ["test_api_search.py", "test_dbt_parity.py"]
 if not (ROOT / "mcp_server").is_dir():
     collect_ignore += ["test_mcp_tools.py", "test_mcp_readonly.py", "test_mcp_no_secrets.py"]
 

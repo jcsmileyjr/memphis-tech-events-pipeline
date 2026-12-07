@@ -1,0 +1,27 @@
+name: memphis_events
+version: "1.0.0"
+config-version: 2
+profile: memphis_events
+
+model-paths: ["models"]
+test-paths: ["tests"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+vars:
+  ai_category: "AI"
+  # MUST equal AI_KEYWORD_PATTERN in api/db.py (tests/test_dbt_parity.py enforces it).
+  ai_keyword_pattern: '\m(ai|llms?|gpt|machine learning|artificial intelligence|agent(s|ic)?|agentcamp|copilot|rag|notebooklm|gemini|claude|foundry)\M'
+  # Same default window as GET /trending/groups.
+  trending_window_days: 90
+  memphis_tz: "America/Chicago"
+
+models:
+  memphis_events:
+    staging:
+      +materialized: view
+    marts:
+      +materialized: table
+      mart_trending_groups:
+        # A view, so the window is evaluated at query time like the API (a table would go stale).
+        +materialized: view

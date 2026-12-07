@@ -161,11 +161,13 @@ Everything lives at the repository root. Run every command below from the root.
 ├── transform.py          data/raw → data/clean
 ├── load.py               data/clean → PostgreSQL
 ├── requirements.txt
+├── requirements-dbt.txt  dbt only (Python 3.13 or older)
 ├── .env.example
 ├── sql/
 │   ├── create_tables.sql
 │   └── create_api_user.sql
 ├── api/                  FastAPI service
+├── dbt/                  dbt marts over the star schema (parallel to the API's SQL; not in the image)
 ├── mcp_server/           read-only MCP server (calls the API)
 ├── dashboard/            Next.js dashboard
 ├── databricks/           Databricks (Free Edition) bronze/silver/gold notebooks; not run by CI
@@ -251,7 +253,7 @@ They never use `DATABASE_URL`, and they refuse to run if the URL's host is not l
 
 Two GitHub Actions workflows live in `.github/workflows/`:
 
-- **`tests.yml`** runs on every push and pull request. It runs the full test suite, including the database tests against a throwaway Postgres service container. It has no access to any secrets. A separate `docker` job builds the image, runs the non-database tests inside it with no network, and checks the runtime image (see [Docker](#docker)).
+- **`tests.yml`** runs on every push and pull request. It runs the full test suite, including the database tests against a throwaway Postgres service container. It has no access to any secrets. A `dbt` job runs the [dbt marts](#dbt-marts) against its own throwaway Postgres (no secrets). A separate `docker` job builds the image, runs the non-database tests inside it with no network, and checks the runtime image (see [Docker](#docker)).
 - **`pipeline.yml`** runs the pipeline (tests, then extract, transform, load) every Friday night Central time, and can be started by hand from the Actions tab (with an optional dry-run). It never runs on pushes or pull requests. Each run writes a summary page with the extract, cleaning, and load counts, and keeps the raw and clean files as an artifact for 30 days. A failed run, including the safeguard that refuses an unusually small snapshot, turns the run red.
 
 The pipeline reads three repository secrets: `CONTENTFUL_SPACE_ID`, `CONTENTFUL_ACCESS_TOKEN`, and `DATABASE_URL` (the Supabase session pooler string). It also reads `CONTENTFUL_CONTENT_TYPE` and `CONTENTFUL_ENVIRONMENT` as repository variables.
@@ -287,6 +289,55 @@ Free Edition limits that shape the design (checked against the official docs on 
 - Non-commercial use only, no SLA, and inactive accounts may be deleted (same page).
 - On serverless, RDD APIs are not supported and DBFS access is limited, so files go through Unity Catalog volumes ([serverless limitations](https://docs.databricks.com/aws/en/compute/serverless/limitations), [volumes](https://docs.databricks.com/aws/en/ingestion/file-upload/upload-to-volume)).
 - Not stated in the docs, so not assumed: CLI, REST API and personal-access-token availability, and the default catalog and schema names.
+
+## dbt marts
+
+The `dbt/` project builds four tested marts on top of the star schema. It is a **parallel layer**: the API does not read it, and nothing in `api/` changed.
+
+![dbt lineage graph: the five star-schema sources feed stg_events, which feeds four marts; two singular tests are shown as nodes](docs/images/dbt-lineage.jpg)
+
+| Mart | Mirrors | Notes |
+|---|---|---|
+| `mart_events_per_month` | `GET /stats/events-per-month` | Zero-filled between the first and last month. |
+| `mart_category_type_distribution` | `GET /stats/events-per-category` | Adds the event-type split, which the API does not expose. Summed over type it equals the API figure. |
+| `mart_trending_groups` | `GET /trending/groups` | A **view**, so the 90-day window (`trending_window_days`) is evaluated when it is read, like the API. Catch-all group excluded. |
+| `mart_ai_events_per_month` | `GET /stats/ai-events-per-month` | AI = category `AI` or a whole-word keyword in the name. `has_upcoming_events` is fixed at build time (it is a table). |
+
+They are built into their own `analytics` schema, never the star schema's schema, so `load.py` and the read-only API role are unaffected.
+
+### What `load.py` owns and what dbt owns
+
+| `load.py` (and `transform.py`) | dbt |
+|---|---|
+| Extract-to-warehouse: creating the star schema, filling the dimensions and `fact_events` | Everything downstream of the star schema: staging view, marts |
+| Validation, deduplication (upsert on `event_id`), soft deletes | Tests on what is in the warehouse: `unique`, `not_null`, `relationships`, `accepted_values` (3 event types, 7 categories) |
+| The **rejected-row gate**: invalid rows are skipped and counted in the load log, and `scripts/run_summary.py gate` fails the run | `assert_no_row_load_py_would_reject`: a singular test that fails if a row the loader would have rejected is sitting in `fact_events` |
+
+Rejected rows never reach Postgres, so dbt cannot count them. That test only proves nothing the loader would reject got in by another route. dbt only reads the star schema; it never writes to it.
+
+### Which SQL is canonical
+
+**The API's queries (`api/db.py`) are canonical for the dashboard.** The marts are a verified parallel implementation. A mismatch between a mart and the API is a bug in one of them.
+
+Two things enforce this. `tests/test_dbt_parity.py` checks that dbt's AI keyword list, AI category and 90-day window equal the API's, and, after `dbt build`, that each mart returns the same figures as the matching API function. CI runs it and fails if it is skipped. Do not repoint the API at the marts without a ticket that changes this rule.
+
+### Run it
+
+dbt needs Python 3.13 or older (dbt-core does not import on 3.15) and a Postgres. Use a throwaway one, not the hosted database:
+
+```powershell
+pip install -r requirements-dev.txt -r requirements-dbt.txt
+$env:DATABASE_URL = "postgresql://postgres:<password>@localhost:5432/memphis_test"
+python load.py --init --file tests/fixtures/events_clean_small.json   # or load real data
+$env:DBT_CI_PASSWORD = "<password>"
+cd dbt
+dbt build --target ci
+dbt docs generate --target ci; dbt docs serve --target ci
+```
+
+`dbt/profiles.yml` has two targets, `ci` (the default) and `supabase`. Every value comes from an environment variable (`DBT_CI_*`, `DBT_SUPABASE_*`); the source schema defaults to `public` (`DBT_SOURCE_SCHEMA`). CI seeds its throwaway Postgres by running `load.py --init` on the 5-event test fixture, then runs `dbt build`, the parity tests and `dbt docs generate` (the docs are uploaded as the `dbt-docs` artifact).
+
+dbt is **not** part of the weekly `pipeline.yml`: it would need write access to an `analytics` schema on Supabase, and a dbt failure should not turn the weekly load red. Run `dbt build --target supabase` by hand if you want the marts in the hosted database.
 
 ## Documentation
 
