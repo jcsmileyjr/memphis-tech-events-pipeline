@@ -82,9 +82,13 @@ COPY requirements-dev.txt pytest.ini ./
 RUN pip install -r requirements-dev.txt
 
 # tests/ for the tests themselves; scripts/ because tests/test_run_summary.py imports
-# scripts/run_summary.py.
+# scripts/run_summary.py; api/ because tests/test_api_ai_events.py imports the API package.
 COPY tests/ tests/
 COPY scripts/ scripts/
+COPY api/ api/
+# Only dbt_project.yml: tests/test_dbt_parity.py reads it to compare dbt's AI keyword
+# pattern with the API's. The rest of dbt/ is not needed here.
+COPY dbt/dbt_project.yml dbt/
 
 USER appuser
 
