@@ -21,7 +21,6 @@ data/raw
 data/clean
 
 # Not part of the pipeline image
-api
 dashboard
 dbt
 docs
@@ -42,5 +41,6 @@ Dockerfile
 .dockerignore
 
 # NOT excluded on purpose (needed by the image): sql/, data/reference/, tests/,
-# scripts/, pytest.ini, requirements.txt, requirements-dev.txt, and the three scripts.
+# scripts/, api/ (the test stage copies it; the runtime image does not), pytest.ini,
+# requirements.txt, requirements-dev.txt, and the three scripts.
 # Never add a bare "data" line here: it would also exclude data/reference/groups.json.
