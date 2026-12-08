@@ -82,9 +82,10 @@ COPY requirements-dev.txt pytest.ini ./
 RUN pip install -r requirements-dev.txt
 
 # tests/ for the tests themselves; scripts/ because tests/test_run_summary.py imports
-# scripts/run_summary.py.
+# scripts/run_summary.py; api/ because tests/test_api_ai_events.py imports the API package.
 COPY tests/ tests/
 COPY scripts/ scripts/
+COPY api/ api/
 
 USER appuser
 
