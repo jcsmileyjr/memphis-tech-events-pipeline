@@ -86,6 +86,9 @@ RUN pip install -r requirements-dev.txt
 COPY tests/ tests/
 COPY scripts/ scripts/
 COPY api/ api/
+# Only dbt_project.yml: tests/test_dbt_parity.py reads it to compare dbt's AI keyword
+# pattern with the API's. The rest of dbt/ is not needed here.
+COPY dbt/dbt_project.yml dbt/
 
 USER appuser
 
