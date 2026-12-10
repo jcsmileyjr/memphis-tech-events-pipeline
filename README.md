@@ -254,9 +254,9 @@ They never use `DATABASE_URL`, and they refuse to run if the URL's host is not l
 Two GitHub Actions workflows live in `.github/workflows/`:
 
 - **`tests.yml`** runs on every push and pull request. It runs the full test suite, including the database tests against a throwaway Postgres service container. It has no access to any secrets. A `dbt` job runs the [dbt marts](#dbt-marts) against its own throwaway Postgres (no secrets). A separate `docker` job builds the image, runs the non-database tests inside it with no network, and checks the runtime image (see [Docker](#docker)).
-- **`pipeline.yml`** runs the pipeline (tests, then extract, transform, load) every Friday night Central time, and can be started by hand from the Actions tab (with an optional dry-run). It never runs on pushes or pull requests. Each run writes a summary page with the extract, cleaning, and load counts, and keeps the raw and clean files as an artifact for 30 days. A failed run, including the safeguard that refuses an unusually small snapshot, turns the run red.
+- **`pipeline.yml`** runs the pipeline (tests, then extract, transform, load, then a separate `dbt` job that builds the marts) every Friday night Central time, and can be started by hand from the Actions tab (with an optional dry-run and a `skip_dbt` option). It never runs on pushes or pull requests. Each run writes a summary page with the extract, cleaning, and load counts, and keeps the raw and clean files as an artifact for 30 days. A failed run, including the safeguard that refuses an unusually small snapshot, turns the run red.
 
-The pipeline reads three repository secrets: `CONTENTFUL_SPACE_ID`, `CONTENTFUL_ACCESS_TOKEN`, and `DATABASE_URL` (the Supabase session pooler string). It also reads `CONTENTFUL_CONTENT_TYPE` and `CONTENTFUL_ENVIRONMENT` as repository variables.
+The pipeline reads three repository secrets: `CONTENTFUL_SPACE_ID`, `CONTENTFUL_ACCESS_TOKEN`, and `DATABASE_URL` (the Supabase session pooler string). It also reads `CONTENTFUL_CONTENT_TYPE` and `CONTENTFUL_ENVIRONMENT` as repository variables. The `dbt` job reads three more, `DBT_SUPABASE_HOST`, `DBT_SUPABASE_USER` (`dbt_runner.<project-ref>`) and `DBT_SUPABASE_PASSWORD`, all from the session pooler.
 
 ## Docker
 
@@ -337,7 +337,9 @@ dbt docs generate --target ci; dbt docs serve --target ci
 
 `dbt/profiles.yml` has two targets, `ci` (the default) and `supabase`. Every value comes from an environment variable (`DBT_CI_*`, `DBT_SUPABASE_*`); the source schema defaults to `public` (`DBT_SOURCE_SCHEMA`). CI seeds its throwaway Postgres by running `load.py --init` on the 5-event test fixture, then runs `dbt build`, the parity tests and `dbt docs generate` (the docs are uploaded as the `dbt-docs` artifact).
 
-dbt is **not** part of the weekly `pipeline.yml`: it would need write access to an `analytics` schema on Supabase, and a dbt failure should not turn the weekly load red. Run `dbt build --target supabase` by hand if you want the marts in the hosted database.
+dbt runs weekly in production. After a fully green load, the `dbt` job in `pipeline.yml` runs `dbt build --target supabase`, which builds and tests the marts in the `analytics` schema on Supabase. It connects as the `dbt_runner` role (`sql/create_dbt_user.sql`), which can read the five star-schema tables and write only to `analytics`. A dbt failure, including a failed test, turns only the `dbt` job red; the load job has already finished. The run summary shows the models built and the tests passed or failed. A manual run can skip it with the `skip_dbt` input, and a dry run never runs it. `mart_ai_events_per_month` is a view, so `has_upcoming_events` is evaluated when it is queried. The API and dashboard still read `api/db.py`, not the marts.
+
+The parity tests stay in CI: `TEST_DATABASE_URL` refuses Supabase by design. A migration that drops or retypes a star-schema table in `public` must start with `DROP SCHEMA analytics CASCADE`, because the marts' views depend on those tables; the next weekly dbt run rebuilds them.
 
 ## Documentation
 

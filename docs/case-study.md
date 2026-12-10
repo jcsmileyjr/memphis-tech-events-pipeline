@@ -231,6 +231,8 @@ Runs every Friday night (Central time) and can also be started manually, with an
 6. writes a run summary
 7. stores the raw and clean files as artifacts for 30 days
 
+After a fully green load, a separate `dbt` job builds and tests the dbt marts in an `analytics` schema on Supabase. It connects as a role that can read the star schema and write only to `analytics`, so dbt cannot change the loaded data. A dbt failure turns only that job red and is listed in the run summary; the load has already finished. The AI-events mart is a view, so its "has upcoming events" flag is computed when it is queried and cannot go stale between runs. The API and dashboard still read the API's own SQL.
+
 **Pull-request code should never have access to real credentials.** That was one of the most important design decisions in the project. The pipeline workflow also masks pieces of the database connection string so a connection error can't leak them into a public log, and a concurrency rule stops two loads from running at once.
 
 ### Docker
