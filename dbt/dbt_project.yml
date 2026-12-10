@@ -25,3 +25,7 @@ models:
       mart_trending_groups:
         # A view, so the window is evaluated at query time like the API (a table would go stale).
         +materialized: view
+      mart_ai_events_per_month:
+        # A view, so has_upcoming_events is evaluated at query time and cannot go stale
+        # between weekly builds.
+        +materialized: view

@@ -1,0 +1,74 @@
+{
+ "metadata": {
+  "dbt_version": "1.12.8"
+ },
+ "results": [
+  {
+   "status": "success",
+   "unique_id": "model.memphis_events.stg_events",
+   "failures": null,
+   "message": "CREATE VIEW",
+   "execution_time": 0.1
+  },
+  {
+   "status": "success",
+   "unique_id": "model.memphis_events.mart_events_per_month",
+   "failures": null,
+   "message": "CREATE VIEW",
+   "execution_time": 0.1
+  },
+  {
+   "status": "success",
+   "unique_id": "model.memphis_events.mart_category_type_distribution",
+   "failures": null,
+   "message": "CREATE VIEW",
+   "execution_time": 0.1
+  },
+  {
+   "status": "success",
+   "unique_id": "model.memphis_events.mart_trending_groups",
+   "failures": null,
+   "message": "CREATE VIEW",
+   "execution_time": 0.1
+  },
+  {
+   "status": "success",
+   "unique_id": "model.memphis_events.mart_ai_events_per_month",
+   "failures": null,
+   "message": "CREATE VIEW",
+   "execution_time": 0.1
+  },
+  {
+   "status": "pass",
+   "unique_id": "test.memphis_events.unique_mart_ai_events_per_month_month.abc123",
+   "failures": 0,
+   "message": null,
+   "execution_time": 0.1
+  },
+  {
+   "status": "pass",
+   "unique_id": "test.memphis_events.not_null_mart_ai_events_per_month_month.abc123",
+   "failures": 0,
+   "message": null,
+   "execution_time": 0.1
+  },
+  {
+   "status": "pass",
+   "unique_id": "test.memphis_events.unique_mart_events_per_month_month.abc123",
+   "failures": 0,
+   "message": null,
+   "execution_time": 0.1
+  },
+  {
+   "status": "fail",
+   "unique_id": "test.memphis_events.assert_no_row_load_py_would_reject",
+   "failures": 2,
+   "message": "Got 2 results, configured to fail if != 0",
+   "execution_time": 0.1
+  }
+ ],
+ "elapsed_time": 2.0,
+ "args": {
+  "which": "build"
+ }
+}

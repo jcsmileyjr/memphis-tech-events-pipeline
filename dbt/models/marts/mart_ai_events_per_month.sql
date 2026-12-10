@@ -1,7 +1,7 @@
 -- Mirrors GET /stats/ai-events-per-month. AI event = category is AI OR the NAME contains a
 -- keyword as a whole word. The keyword list is var ai_keyword_pattern, which must stay equal
 -- to AI_KEYWORD_PATTERN in api/db.py (the API is canonical; tests/test_dbt_parity.py checks).
--- has_upcoming_events is evaluated at build time (it is a table), unlike the API.
+-- It is a view (dbt_project.yml), so has_upcoming_events is evaluated at query time, like the API.
 with bounds as (
     select date_trunc('month', min(event_date))::date as first_month,
            date_trunc('month', max(event_date))::date as last_month

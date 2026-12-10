@@ -1,6 +1,9 @@
 name: Pipeline
 
-# Extract from Contentful, clean, and load into the hosted Postgres (Supabase).
+# Extract from Contentful, clean, and load into the hosted Postgres (Supabase). After a fully
+# green load, a second job (`dbt`) builds and tests the dbt marts in the `analytics` schema.
+# The dbt role can write only to that schema, and a dbt failure turns only that job red
+# (the load job has already finished). Manual runs can skip it with the skip_dbt input.
 #
 # SECURITY: this workflow reads secrets, so it must never run for pull requests or pushes.
 # It only runs on a schedule or when someone with write access presses "Run workflow".
@@ -17,6 +20,10 @@ on:
     inputs:
       dry_run:
         description: "Dry run: extract and transform run, but load.py only validates (nothing is written to the database)"
+        type: boolean
+        default: false
+      skip_dbt:
+        description: "Skip the dbt job (the load still runs; the marts in analytics are not rebuilt)"
         type: boolean
         default: false
 
@@ -181,3 +188,97 @@ jobs:
             data/clean
           retention-days: 30
           if-no-files-found: warn
+
+  # Builds and tests the dbt marts in the analytics schema, after a fully green `pipeline` job.
+  # Skipped on a dry run and when skip_dbt is ticked. (`needs` also skips it if `pipeline` fails.)
+  # No `concurrency:` here on purpose: the workflow-level group above already covers this job,
+  # so the next run's load cannot start until dbt has finished.
+  # A failure turns this job (and so the run) red; the `pipeline` job above stays green.
+  dbt:
+    needs: pipeline
+    if: ${{ !inputs.dry_run && !inputs.skip_dbt }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTHONUNBUFFERED: "1"
+      PYTHONUTF8: "1"
+      DBT_SEND_ANONYMOUS_USAGE_STATS: "false"
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements-dbt.txt
+
+      - name: Install dbt
+        run: python -m pip install -r requirements-dbt.txt
+
+      # Validates the dbt secrets without printing them, and masks their parts. GitHub only
+      # masks each secret's exact value; the project ref inside the user name would
+      # otherwise show up on its own in a connection error.
+      - name: Check and mask the dbt connection settings
+        shell: bash
+        env:
+          DBT_SUPABASE_HOST: ${{ secrets.DBT_SUPABASE_HOST }}
+          DBT_SUPABASE_USER: ${{ secrets.DBT_SUPABASE_USER }}
+          DBT_SUPABASE_PASSWORD: ${{ secrets.DBT_SUPABASE_PASSWORD }}
+        run: |
+          python - <<'PY'
+          import os, sys
+
+          host = os.environ.get("DBT_SUPABASE_HOST", "")
+          user = os.environ.get("DBT_SUPABASE_USER", "")
+          password = os.environ.get("DBT_SUPABASE_PASSWORD", "")
+
+          problems = []
+          for name, value in (("DBT_SUPABASE_HOST", host), ("DBT_SUPABASE_USER", user),
+                              ("DBT_SUPABASE_PASSWORD", password)):
+              if not value:
+                  problems.append(f"Secret {name} is not set (Settings > Secrets and variables > Actions).")
+          if problems:
+              for p in problems:
+                  print(f"::error::{p}")
+              sys.exit(1)
+
+          # Mask first, so even the checks below can never leak a value.
+          masks = {host, user, password}
+          if "." in user:
+              masks.add(user.split(".", 1)[1])  # the project ref on its own
+          for value in masks:
+              if value and value != "postgres":  # never mask the bare word "postgres"
+                  print(f"::add-mask::{value}")
+
+          if "." not in user:
+              print("::error::DBT_SUPABASE_USER must be the pooler form ROLE.PROJECT-REF.")
+              sys.exit(1)
+          if user.split(".", 1)[0] == "postgres":
+              print("::error::DBT_SUPABASE_USER is the admin role. Use the dbt_runner role "
+                    "(sql/create_dbt_user.sql).")
+              sys.exit(1)
+          if host.startswith("db.") and host.endswith(".supabase.co"):
+              print("::error::DBT_SUPABASE_HOST is the direct Supabase connection, which is IPv6-only. "
+                    "GitHub runners are IPv4; use the session pooler host.")
+              sys.exit(1)
+          PY
+
+      # Secrets go only to this step. profiles.yml is found because the step runs inside dbt/.
+      # Port, database and schema use the profile defaults (5432, postgres, analytics).
+      - name: dbt build (models and tests)
+        working-directory: dbt
+        env:
+          DBT_SUPABASE_HOST: ${{ secrets.DBT_SUPABASE_HOST }}
+          DBT_SUPABASE_USER: ${{ secrets.DBT_SUPABASE_USER }}
+          DBT_SUPABASE_PASSWORD: ${{ secrets.DBT_SUPABASE_PASSWORD }}
+        run: dbt build --target supabase
+
+      # Runs even when the build failed. It reads only dbt's run_results.json (no secrets)
+      # and never changes the job's result: the build step above is what turns the job red.
+      - name: dbt run summary
+        if: always()
+        shell: bash
+        run: python scripts/dbt_summary.py --results dbt/target/run_results.json --output "$GITHUB_STEP_SUMMARY"
