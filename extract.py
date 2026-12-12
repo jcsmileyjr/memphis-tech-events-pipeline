@@ -25,6 +25,8 @@ from pathlib import Path
 import requests
 from dotenv import load_dotenv
 
+import snapshots
+
 load_dotenv()
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -135,6 +137,7 @@ def main() -> None:
     payload = extract_all()
     path = save_raw(payload)
     log.info("Saved %s entries to %s", payload["total"], path)
+    snapshots.try_write_snapshot("raw", [path])  # optional; never raises
 
 
 if __name__ == "__main__":
