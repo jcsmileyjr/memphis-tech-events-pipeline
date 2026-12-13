@@ -307,7 +307,7 @@ The `<key>` used by `--snapshot` is the date, for example `2026-12-12`. Reading 
 
 A snapshot that cannot be written (bad credentials, server down, snapshot already exists) logs one warning and the run carries on. It never fails a normal run.
 
-**Run it locally.** Choose any local-only key pair (not a real credential), set it for this PowerShell session, and start the server:
+**Run it locally.** The local server is optional: you start it yourself, only when you want snapshots, and no GitHub Action uses it. Choose any local-only key pair (not a real credential), set it for this PowerShell session, and start the server:
 
 ```powershell
 $env:SNAPSHOT_S3_BUCKET = "mtsn-snapshots"
@@ -317,7 +317,7 @@ $env:SNAPSHOT_S3_SECRET_ACCESS_KEY = "<local-secret-key>"
 docker compose up -d
 ```
 
-(Or put the same lines in `.env`; both `docker compose` and the pipeline read it.) Then run `python extract.py` and `python transform.py` as usual; each logs where it wrote its snapshot. The console is at http://127.0.0.1:9001. `docker compose down` stops the server and keeps the data; `docker compose down -v` deletes it.
+The `$env:` values last only for that PowerShell window, so set them again in a new window, or put the same lines in `.env`, which both `docker compose` and the pipeline read. Then run `python extract.py` and `python transform.py` as usual; each logs where it wrote its snapshot. The bucket stays empty until one of those steps runs with the settings in place. The console is at http://127.0.0.1:9001. `docker compose down` stops the server and keeps the data; `docker compose down -v` deletes it.
 
 **Load from a snapshot.**
 
