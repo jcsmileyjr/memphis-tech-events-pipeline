@@ -120,6 +120,17 @@ The separation is intentional: the test workflow never receives real credentials
 **Testing:** pytest
 **Automation:** GitHub Actions
 **Containerization:** Docker
+**Snapshot storage (optional):** S3-compatible bucket (RustFS in Docker locally; GCP is the cloud target)
+
+```mermaid
+flowchart LR
+    A[Contentful] --> B[extract.py] --> C[(data/raw)] --> D[transform.py] --> E[(data/clean)] --> F[load.py] --> G[(Supabase Postgres)]
+    B -. "raw snapshot" .-> L[(Snapshot bucket<br/>optional, private)]
+    D -. "clean snapshot" .-> L
+    L -. "replay via load.py" .-> F
+```
+
+The dashed arrows are the optional snapshot side copy. The weekly production run does not use them.
 
 The warehouse is a star schema with one fact table and four dimensions. The fact table is keyed by Contentful's source event ID.
 
@@ -273,7 +284,7 @@ The most important decisions were not the choice of frameworks. They were decisi
 Raw API data is preserved before transformation, so cleaning rules can be changed and re-run without hitting the source API again.
 
 ### Keep dated snapshots in a private bucket
-The raw and clean files can now also be written, with checksums, to an S3-compatible bucket, and `load.py --snapshot <date>` replays a load from one through the same load path, so the same guards apply. The bucket is private because the raw data contains contact emails. A snapshot is never silently overwritten, and failing to write one never fails a run. Snapshots use the S3 API for portability; this project's cloud target is GCP, so the same code is meant to reach a Google Cloud Storage bucket later.
+When snapshot settings are present, a run saves a dated raw and clean snapshot to a private S3-compatible bucket, with a manifest of file sizes and checksums, in addition to the local files. A snapshot is never silently overwritten, and failing to write one never fails the run. `load.py --snapshot <date>` replays a past load through the same load path, so the existing guards still apply, and a second identical load inserts 0 rows. Locally the bucket is RustFS in Docker. The cloud target is GCP, and the same code is intended to work with Google Cloud Storage later, but that hasn't been tested. The weekly production run is unchanged: plain Python from Contentful to Supabase, with snapshots only as a side copy. The bucket is private because the raw data contains contact emails.
 
 ### Use the source event ID
 The source ID is a stable key for upserts and duplicate protection.
