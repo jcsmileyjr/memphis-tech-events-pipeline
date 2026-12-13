@@ -34,6 +34,20 @@ def _run_from_repo_root(monkeypatch):
     monkeypatch.chdir(ROOT)
 
 
+@pytest.fixture(autouse=True)
+def _snapshots_start_unconfigured(monkeypatch):
+    """No test may see a developer's real SNAPSHOT_S3_* settings or .env, or talk to a real bucket.
+
+    Tests that need snapshot settings set them explicitly (see tests/test_snapshots.py).
+    """
+    import snapshots
+
+    for name in (snapshots.ENV_BUCKET, snapshots.ENV_ENDPOINT, snapshots.ENV_ACCESS_KEY,
+                 snapshots.ENV_SECRET_KEY, snapshots.ENV_REGION, snapshots.ENV_OVERWRITE):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(snapshots, "_load_env_file", lambda: None)  # do not read the real .env
+
+
 @pytest.fixture
 def small_events() -> list[dict]:
     return json.loads(SMALL_FIXTURE.read_text(encoding="utf-8"))

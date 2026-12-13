@@ -1,0 +1,76 @@
+# Local S3-compatible object storage for pipeline snapshots (see snapshots.py).
+# LOCAL DEVELOPMENT ONLY. Nothing in the production workflow uses this file.
+#
+#   docker compose up -d        start the server and create the private bucket
+#   docker compose down         stop it (data stays in the "snapshot-data" volume)
+#   docker compose down -v      stop it AND delete every snapshot
+#
+# Snapshots use the S3 API for portability. This project's cloud target is GCP
+# (see B1 and B5). The server below is only a local stand-in; the pipeline code talks
+# plain S3 to whatever SNAPSHOT_S3_ENDPOINT_URL points at.
+#
+# Why RustFS and not MinIO: the official MinIO images are no longer published
+# (minio/minio on Docker Hub and quay.io/minio both refuse the pull). RustFS is an
+# Apache-2.0 S3-compatible server that reads the same S3 requests.
+#
+# PRIVATE BY DESIGN: the raw files contain contact emails.
+#   * No anonymous or public policy is set anywhere in this file; a new bucket is private.
+#   * Both ports are published on 127.0.0.1 only, so other computers cannot reach them.
+#   * tests/test_snapshots.py checks both of those, and the optional integration test
+#     proves an unsigned request is refused.
+#
+# Settings come from .env (copy .env.example). The same three SNAPSHOT_S3_* values the
+# pipeline reads are used as this server's root login, so you only set them once.
+# They are required: compose stops with a message instead of falling back to a default login.
+
+name: mtsn-snapshots
+
+services:
+  s3:
+    # RustFS 1.0.7, pinned by digest (same reasoning as the Dockerfile base image).
+    image: rustfs/rustfs@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: ${SNAPSHOT_S3_ACCESS_KEY_ID:?Set SNAPSHOT_S3_ACCESS_KEY_ID in .env (see .env.example)}
+      RUSTFS_SECRET_KEY: ${SNAPSHOT_S3_SECRET_ACCESS_KEY:?Set SNAPSHOT_S3_SECRET_ACCESS_KEY in .env (see .env.example)}
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_CONSOLE_ADDRESS: ":9001"
+    ports:
+      - "127.0.0.1:9000:9000"   # S3 API
+      - "127.0.0.1:9001:9001"   # web console
+    volumes:
+      - snapshot-data:/data
+
+  # Runs once, creates the bucket if it is missing, then exits. It does NOT set any
+  # policy, so the bucket keeps the default: private, signed requests only.
+  create-bucket:
+    # AWS CLI v2, pinned by digest. Used only as an S3 client here.
+    image: amazon/aws-cli@sha256:7c55c4b0a46756763006bc78766dcbcbb30f1642f26a5ec73b31af255bff12bd
+    depends_on:
+      - s3
+    restart: "no"
+    environment:
+      AWS_ACCESS_KEY_ID: ${SNAPSHOT_S3_ACCESS_KEY_ID:?Set SNAPSHOT_S3_ACCESS_KEY_ID in .env (see .env.example)}
+      AWS_SECRET_ACCESS_KEY: ${SNAPSHOT_S3_SECRET_ACCESS_KEY:?Set SNAPSHOT_S3_SECRET_ACCESS_KEY in .env (see .env.example)}
+      AWS_DEFAULT_REGION: ${SNAPSHOT_S3_REGION:-us-east-1}
+      BUCKET: ${SNAPSHOT_S3_BUCKET:?Set SNAPSHOT_S3_BUCKET in .env (see .env.example)}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        i=0
+        until aws --endpoint-url http://s3:9000 s3api list-buckets >/dev/null 2>&1; do
+          i=$$((i + 1))
+          if [ "$$i" -gt 60 ]; then echo "The S3 server did not become ready in time"; exit 1; fi
+          sleep 1
+        done
+        if aws --endpoint-url http://s3:9000 s3api head-bucket --bucket "$$BUCKET" >/dev/null 2>&1; then
+          echo "Bucket $$BUCKET already exists"
+        else
+          aws --endpoint-url http://s3:9000 s3api create-bucket --bucket "$$BUCKET" >/dev/null
+          echo "Created private bucket $$BUCKET"
+        fi
+
+volumes:
+  snapshot-data:

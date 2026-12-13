@@ -272,6 +272,9 @@ The most important decisions were not the choice of frameworks. They were decisi
 ### Keep the raw snapshot
 Raw API data is preserved before transformation, so cleaning rules can be changed and re-run without hitting the source API again.
 
+### Keep dated snapshots in a private bucket
+The raw and clean files can now also be written, with checksums, to an S3-compatible bucket, and `load.py --snapshot <date>` replays a load from one through the same load path, so the same guards apply. The bucket is private because the raw data contains contact emails. A snapshot is never silently overwritten, and failing to write one never fails a run. Snapshots use the S3 API for portability; this project's cloud target is GCP, so the same code is meant to reach a Google Cloud Storage bucket later.
+
 ### Use the source event ID
 The source ID is a stable key for upserts and duplicate protection.
 

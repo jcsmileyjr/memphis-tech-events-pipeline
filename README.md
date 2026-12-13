@@ -160,6 +160,8 @@ Everything lives at the repository root. Run every command below from the root.
 ├── extract.py            Contentful → data/raw
 ├── transform.py          data/raw → data/clean
 ├── load.py               data/clean → PostgreSQL
+├── snapshots.py          optional dated snapshots in an S3-compatible bucket
+├── docker-compose.yml    local S3-compatible server for snapshots (development only)
 ├── requirements.txt
 ├── requirements-dbt.txt  dbt only (Python 3.13 or older)
 ├── .env.example
@@ -275,6 +277,59 @@ docker run --rm -e CONTENTFUL_SPACE_ID -e CONTENTFUL_ACCESS_TOKEN -e DATABASE_UR
 The default command runs extract, transform and load in order inside one container and stops at the first failure. To run one step, or to try a dry run, replace the command, for example `docker run --rm -e DATABASE_URL pipeline:runtime python load.py --dry-run`. To run the non-database tests in the image: `docker build --target test --tag pipeline:test .` then `docker run --rm --network none pipeline:test`.
 
 On every push, CI builds both images, runs the tests inside the test image, and checks that the runtime image runs as non-root, has no `.env` or data files, ships no test code, and has consistent dependencies. The image is not yet used by the weekly run, which executes the Python scripts directly.
+
+## Snapshots in object storage
+
+A snapshot is a dated, checksummed copy of the pipeline's files in a **private** S3-compatible bucket. It is an addition: the local `data/raw` and `data/clean` files are still written exactly as before, and a run with no snapshot settings behaves exactly as before. Snapshots are the foundation for replaying a load from a past day (a BigQuery load and Airflow backfills are planned).
+
+Snapshots use the S3 API for portability. This project's cloud target is GCP (see B1 and B5). A local S3-compatible server stands in for the bucket during development, and the code works with any S3-compatible endpoint, including Google Cloud Storage's interoperability endpoint.
+
+**Key layout.** One snapshot is one layer on one day. The manifest is written last, so a manifest means the snapshot is complete.
+
+```
+raw/2026-12-12/events_2026-12-12.json          untouched extract output
+raw/2026-12-12/manifest.json                   names, sizes, SHA-256 checksums
+clean/2026-12-12/events_clean_2026-12-12.json  transform output
+clean/2026-12-12/manifest.json                 (plus row_count)
+```
+
+The `<key>` used by `--snapshot` is the date, for example `2026-12-12`. Reading a snapshot checks every file against its manifest, so a changed or missing file is an error. A snapshot is never silently replaced: a second run on the same day logs a warning and keeps the first one. Set `SNAPSHOT_ALLOW_OVERWRITE=true` to replace it on purpose.
+
+**Settings** (environment variables or `.env`; placeholders are in `.env.example`):
+
+| Variable | Meaning |
+|---|---|
+| `SNAPSHOT_S3_BUCKET` | Bucket name. Leave it unset and snapshots are off (one log line, nothing else changes). |
+| `SNAPSHOT_S3_ENDPOINT_URL` | Any S3-compatible endpoint (a local server now, the GCS interoperability endpoint later). Required for a local server. Leave unset only for a native S3 bucket. |
+| `SNAPSHOT_S3_ACCESS_KEY_ID`, `SNAPSHOT_S3_SECRET_ACCESS_KEY` | Credentials. |
+| `SNAPSHOT_S3_REGION` | Defaults to `us-east-1`. |
+| `SNAPSHOT_ALLOW_OVERWRITE` | Defaults to false. |
+
+A snapshot that cannot be written (bad credentials, server down, snapshot already exists) logs one warning and the run carries on. It never fails a normal run.
+
+**Run it locally.** The local server is optional: you start it yourself, only when you want snapshots, and no GitHub Action uses it. Choose any local-only key pair (not a real credential), set it for this PowerShell session, and start the server:
+
+```powershell
+$env:SNAPSHOT_S3_BUCKET = "mtsn-snapshots"
+$env:SNAPSHOT_S3_ENDPOINT_URL = "http://127.0.0.1:9000"
+$env:SNAPSHOT_S3_ACCESS_KEY_ID = "<local-access-key>"
+$env:SNAPSHOT_S3_SECRET_ACCESS_KEY = "<local-secret-key>"
+docker compose up -d
+```
+
+The `$env:` values last only for that PowerShell window, so set them again in a new window, or put the same lines in `.env`, which both `docker compose` and the pipeline read. Then run `python extract.py` and `python transform.py` as usual; each logs where it wrote its snapshot. The bucket stays empty until one of those steps runs with the settings in place. The console is at http://127.0.0.1:9001. `docker compose down` stops the server and keeps the data; `docker compose down -v` deletes it.
+
+**Load from a snapshot.**
+
+```powershell
+python load.py --snapshot 2026-12-12
+```
+
+This takes the clean rows from `clean/2026-12-12/` instead of the local files. Everything after that is the same code as a normal load, so the half-size guard, soft deletes and the catch-all group all apply, and a second identical load inserts 0 rows. A missing key lists the keys that exist, and missing settings name the variables to set. The groups reference file is not part of the snapshot: a replay uses the current `data/reference/groups.json`.
+
+**Why the bucket is private.** The raw data contains contact emails taken from event descriptions. The bucket has no public or anonymous policy, the local server's ports are published on `127.0.0.1` only, and credentials come only from the environment (`.env` is git-ignored and excluded from the Docker image). A test checks the compose file for both, and an optional integration test (`SNAPSHOT_IT=1`, skipped by default and never run in CI) proves that anonymous list, read and write requests are refused. Logs and manifests contain names, sizes and checksums, never event content or credentials.
+
+The local server is [RustFS](https://github.com/rustfs/rustfs), because the official MinIO images are no longer published. Nothing in the code depends on it.
 
 ## Databricks lakehouse layer (Free Edition)
 

@@ -32,6 +32,8 @@ README.md
 LICENSE
 requirements-dbt.txt
 dashboard.png
+# Local object-storage setup (compose file); not part of the pipeline image
+docker-compose.yml
 
 # Editor, OS, logs
 .vscode

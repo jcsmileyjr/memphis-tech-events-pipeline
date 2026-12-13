@@ -21,6 +21,8 @@ from typing import Optional
 
 import pandas as pd
 
+import snapshots
+
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("transform")
 
@@ -357,6 +359,7 @@ def main() -> None:
     report_quality(clean)
     out = save_clean(clean)
     log.info("Saved %s rows to %s", len(clean), out)
+    snapshots.try_write_snapshot("clean", [out])  # optional; never raises
 
 
 if __name__ == "__main__":

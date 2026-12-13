@@ -64,7 +64,8 @@ RUN pip install -r requirements.txt
 
 # Copy exactly what the pipeline needs, not "COPY . .". Together with .dockerignore this
 # is defence in depth: a new file in the repo never ends up in the image by accident.
-COPY extract.py transform.py load.py ./
+# snapshots.py: optional S3 snapshots; imported by extract.py, transform.py and load.py.
+COPY extract.py transform.py load.py snapshots.py ./
 COPY sql/create_tables.sql sql/
 COPY data/reference/groups.json data/reference/
 

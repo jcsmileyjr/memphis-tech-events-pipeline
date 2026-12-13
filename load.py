@@ -6,9 +6,14 @@ Run from the project root (same place you run extract.py and transform.py):
     python load.py --dry-run      # validate the file and report; no database connection
     python load.py --init         # run sql/create_tables.sql first, then load
     python load.py --file PATH    # load a specific clean file
+    python load.py --snapshot KEY # load clean/KEY (e.g. 2026-12-12) from the snapshot bucket
 
 Connection: DATABASE_URL (e.g. postgresql://user:pass@localhost:5432/memphis_events),
 read from the environment or .env. If it is unset, libpq's PG* variables are used.
+
+--snapshot only changes where the clean rows come from (see snapshots.py for the settings).
+Everything after that is the same code as a normal load: the same validation, the same
+half-size guard, soft deletes and catch-all group.
 
 Order (see docs/schema-design.md, section 10), all in ONE transaction:
     dim_group, dim_event_type, dim_event_category, dim_date  ->  fact_events upsert
@@ -142,13 +147,19 @@ def build_event(row: dict) -> Event:
 
 
 def read_events(path: Path) -> tuple[list[Event], set[str]]:
-    """Return (valid events, every event_id present in the file).
+    """Return (valid events, every event_id present in the file). See parse_events."""
+    with path.open(encoding="utf-8") as f:
+        rows = json.load(f)
+    return parse_events(rows, str(path))
+
+
+def parse_events(rows: Any, source: str) -> tuple[list[Event], set[str]]:
+    """Return (valid events, every event_id present in `rows`). `source` is only a label for messages.
 
     Rows that fail validation are logged and skipped, but their IDs stay in the
     second set so they are not wrongly flagged as removed from the source.
     """
-    with path.open(encoding="utf-8") as f:
-        rows = json.load(f)
+    path = source
     if not isinstance(rows, list) or not rows:
         raise ValueError(f"{path} is empty or not a JSON array")
 
@@ -354,16 +365,52 @@ def load(events: list[Event], present_ids: set[str], groups: list[dict]) -> None
         conn.close()
 
 
+def read_snapshot_events(key: str) -> tuple[list[Event], set[str]]:
+    """Download clean/<key> from the snapshot bucket (checksums verified) and parse it.
+
+    Same return value as read_events, so everything after this is the normal load path.
+    """
+    import snapshots
+
+    files = snapshots.read_snapshot("clean", key)
+    name = snapshots.clean_filename(key)
+    if name not in files:
+        raise snapshots.SnapshotError(f"Snapshot clean/{key} does not contain {name}")
+    return parse_events(json.loads(files[name].decode("utf-8")), f"snapshot clean/{key}")
+
+
+def load_from_snapshot_or_exit(key: str) -> tuple[list[Event], set[str]]:
+    """read_snapshot_events, but a missing key, missing settings or a bad checksum end the run with one clear line."""
+    import snapshots
+
+    try:
+        return read_snapshot_events(key)
+    except snapshots.SnapshotError as exc:
+        sys.exit(f"Cannot load snapshot {key!r}: {exc}")
+    except (ValueError, UnicodeDecodeError):
+        raise
+    except Exception as exc:  # network or bucket problem; the type name is enough and cannot leak a secret
+        sys.exit(f"Cannot load snapshot {key!r}: could not reach the snapshot bucket ({type(exc).__name__})")
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--dry-run", action="store_true", help="validate the file and report; do not connect")
     parser.add_argument("--init", action="store_true", help="run sql/create_tables.sql before loading")
     parser.add_argument("--file", type=Path, help="clean JSON file to load (default: newest in data/clean)")
+    parser.add_argument("--snapshot", metavar="KEY",
+                        help="load the clean data of this snapshot (a date such as 2026-12-12) from the bucket "
+                             "configured by the SNAPSHOT_S3_* settings, instead of from a local file")
     args = parser.parse_args()
+    if args.snapshot and args.file:
+        parser.error("--snapshot and --file cannot be used together")
 
-    path = args.file or latest_clean_file()
-    events, present_ids = read_events(path)
+    if args.snapshot:
+        events, present_ids = load_from_snapshot_or_exit(args.snapshot)
+    else:
+        path = args.file or latest_clean_file()
+        events, present_ids = read_events(path)
     if not events:
         sys.exit("No valid events to load.")
     groups = read_groups()
