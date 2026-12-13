@@ -279,7 +279,8 @@ def test_transform_without_settings_behaves_as_before(tmp_path, monkeypatch, cap
     with caplog.at_level(logging.INFO):
         transform.main()
 
-    assert (tmp_path / "data" / "clean" / "events_clean_2026-12-12.json").is_file()  # local file still written
+    # the local file is still written (named with today's date, which depends on the clock)
+    assert len(list((tmp_path / "data" / "clean").glob("events_clean_*.json"))) == 1
     assert [r for r in caplog.records if r.name == "snapshots"][0].levelno == logging.INFO
     assert not [r for r in caplog.records if r.levelno >= logging.WARNING and r.name == "snapshots"]
 
@@ -292,9 +293,8 @@ def test_transform_with_settings_writes_the_clean_snapshot_and_keeps_the_local_f
     (tmp_path / "data" / "raw" / "events_2026-12-12.json").write_text(json.dumps(synthetic_raw_payload()))
     transform.main()
 
-    local = tmp_path / "data" / "clean" / "events_clean_2026-12-12.json"
-    assert local.is_file()
-    assert snapshots.read_snapshot("clean", "2026-12-12") == {local.name: local.read_bytes()}
+    local = next((tmp_path / "data" / "clean").glob("events_clean_*.json"))  # dated by the clock, so find it
+    assert snapshots.read_snapshot("clean", snapshots.key_from_filename(local)) == {local.name: local.read_bytes()}
 
 
 def test_extract_with_settings_writes_the_untouched_raw_file(s3, tmp_path, monkeypatch):
