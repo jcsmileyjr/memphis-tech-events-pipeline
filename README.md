@@ -313,7 +313,7 @@ A snapshot that cannot be written (bad credentials, server down, snapshot alread
 $env:SNAPSHOT_S3_BUCKET = "mtsn-snapshots"
 $env:SNAPSHOT_S3_ENDPOINT_URL = "http://127.0.0.1:9000"
 $env:SNAPSHOT_S3_ACCESS_KEY_ID = "<local-access-key>"
-$env:SNAPSHOT_S3_SECRET_ACCESS_KEY = "<local-secret-key-at-least-12-characters>"
+$env:SNAPSHOT_S3_SECRET_ACCESS_KEY = "<local-secret-key>"
 docker compose up -d
 ```
 
