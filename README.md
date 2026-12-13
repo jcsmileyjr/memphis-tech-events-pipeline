@@ -34,7 +34,12 @@ flowchart LR
     H --> I[Next.js dashboard]
     H --> J[MCP server<br/>stdio, GET only]
     J --> K[AI assistant]
+    B -. "raw snapshot" .-> L[(Snapshot bucket<br/>optional, private, S3-compatible)]
+    D -. "clean snapshot" .-> L
+    L -. "replay via load.py" .-> F
 ```
+
+The dashed arrows are optional. They are used only when the snapshot settings are present (see [Snapshots in object storage](#snapshots-in-object-storage)), and the weekly production run does not use them. The bucket is a local Docker server for now, and the cloud target is GCP.
 
 Each stage writes its output to disk or the database, so any stage can be re-run without repeating the ones before it. The raw snapshot is never edited after it is written.
 

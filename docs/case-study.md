@@ -120,6 +120,17 @@ The separation is intentional: the test workflow never receives real credentials
 **Testing:** pytest
 **Automation:** GitHub Actions
 **Containerization:** Docker
+**Snapshot storage (optional):** S3-compatible bucket (RustFS in Docker locally; GCP is the cloud target)
+
+```mermaid
+flowchart LR
+    A[Contentful] --> B[extract.py] --> C[(data/raw)] --> D[transform.py] --> E[(data/clean)] --> F[load.py] --> G[(Supabase Postgres)]
+    B -. "raw snapshot" .-> L[(Snapshot bucket<br/>optional, private)]
+    D -. "clean snapshot" .-> L
+    L -. "replay via load.py" .-> F
+```
+
+The dashed arrows are the optional snapshot side copy. The weekly production run does not use them.
 
 The warehouse is a star schema with one fact table and four dimensions. The fact table is keyed by Contentful's source event ID.
 
