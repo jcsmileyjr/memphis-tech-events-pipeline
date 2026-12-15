@@ -1,0 +1,4 @@
+# BigQuery loader (bq_load.py), kept apart from requirements.txt so the pipeline image is unchanged.
+# Direct dependency only; pip resolves the rest.
+#   pip install -r requirements-bigquery.txt
+google-cloud-bigquery==3.47.2
