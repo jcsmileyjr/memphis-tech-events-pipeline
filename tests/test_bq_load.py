@@ -219,6 +219,11 @@ def test_settings_refuse_a_cap_that_would_make_every_query_fail(cap):
         bq_load.load_settings({"BQ_PROJECT": "p", "BQ_MAX_BYTES_BILLED": cap})
 
 
+def test_default_cap_covers_the_load_script_minimum():
+    """Found live: the script's statements share one cap, and it needs about 130 MiB even for 5 events."""
+    assert bq_load.DEFAULT_MAX_BYTES_BILLED >= 150 * 1024 * 1024
+
+
 def test_settings_accept_the_minimum_cap():
     s = bq_load.load_settings({"BQ_PROJECT": "p", "BQ_MAX_BYTES_BILLED": "10485760"})
     assert s.max_bytes_billed == 10485760

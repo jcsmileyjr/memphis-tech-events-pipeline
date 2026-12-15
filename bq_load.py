@@ -12,7 +12,8 @@ Settings (environment or .env; see .env.example):
     BQ_PROJECT            GCP project id (required)
     BQ_LOCATION           default US
     BQ_DATASET            default star
-    BQ_MAX_BYTES_BILLED   cap per query job, default 100 MiB (BigQuery bills at least 10 MiB per table read)
+    BQ_MAX_BYTES_BILLED   cap per query job, default 512 MiB. The load script is one job, so its statements
+                          share the cap (BigQuery bills at least 10 MiB per table each statement reads)
 Credentials: Application Default Credentials only (for this project, impersonating the loader service
 account: gcloud auth application-default login --impersonate-service-account=...). No key file.
 
@@ -42,8 +43,12 @@ STAGE_GROUPS = "load_stage_groups"
 
 DEFAULT_LOCATION = "US"
 DEFAULT_DATASET = "star"
-MIN_BYTES_BILLED = 10 * 1024 * 1024      # BigQuery bills at least 10 MiB per table a query reads
-DEFAULT_MAX_BYTES_BILLED = 100 * 1024 * 1024
+MIN_BYTES_BILLED = 10 * 1024 * 1024      # BigQuery bills at least 10 MiB per table a statement reads
+# The cap on a script job is ONE budget shared by all its statements (observed live: the fact MERGE
+# failed because earlier statements had already used up the allowance). load_events.sql runs about a
+# dozen statements that read 1 to 4 tables each, so even for 5 events it bills roughly 130 MiB at minimum.
+# 512 MiB leaves headroom and is still a tiny fraction of the free 1 TiB per month.
+DEFAULT_MAX_BYTES_BILLED = 512 * 1024 * 1024
 
 GUARD_MARKER = "aborting so a partial extract"
 

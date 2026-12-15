@@ -58,8 +58,8 @@ CREATE TABLE IF NOT EXISTS fact_events (
     short_intro        STRING,
     created_at         TIMESTAMP NOT NULL,
     updated_at         TIMESTAMP NOT NULL,
-    is_active          BOOL NOT NULL DEFAULT TRUE,
-    loaded_at          TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP(),
+    is_active          BOOL DEFAULT TRUE NOT NULL,                  -- BigQuery wants DEFAULT before NOT NULL
+    loaded_at          TIMESTAMP DEFAULT CURRENT_TIMESTAMP() NOT NULL,
     PRIMARY KEY (event_id) NOT ENFORCED
 );
 
