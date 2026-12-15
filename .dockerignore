@@ -4,6 +4,11 @@
 # Secrets
 .env
 .env.*
+# Google Cloud credentials (same patterns as .gitignore)
+.gcp
+**/*-key.json
+**/*service-account*.json
+**/application_default_credentials.json
 
 # Version control and CI config
 .git

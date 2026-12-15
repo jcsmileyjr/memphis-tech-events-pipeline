@@ -29,3 +29,10 @@ _to_delete/
 
 # mcp
 .mcp.json
+
+# Google Cloud credentials: never commit a key. The BigQuery code uses impersonation, so no
+# key file should exist; these patterns are a safety net (tests/test_no_gcp_keys.py checks them).
+.gcp/
+*-key.json
+*service-account*.json
+application_default_credentials.json
