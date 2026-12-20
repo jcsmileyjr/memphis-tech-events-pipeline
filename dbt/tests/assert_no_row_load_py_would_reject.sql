@@ -19,9 +19,9 @@ select
           or c.event_category_name not in
              ('Networking', 'Tech Talk', 'Workshop', 'Entrepreneur', 'Conference', 'Hackathon', 'AI')
                                                             then 'invalid event_category'
-        when f.date_key <> (extract(year from f.event_date)::int * 10000
-                          + extract(month from f.event_date)::int * 100
-                          + extract(day from f.event_date)::int) then 'date_key does not match event_date'
+        when f.date_key <> ({{ as_int('extract(year from f.event_date)') }} * 10000
+                          + {{ as_int('extract(month from f.event_date)') }} * 100
+                          + {{ as_int('extract(day from f.event_date)') }}) then 'date_key does not match event_date'
     end as reason
 from {{ source('star', 'fact_events') }} f
 left join {{ source('star', 'dim_event_type') }}     t on t.event_type_id     = f.event_type_id
@@ -35,6 +35,6 @@ where coalesce(trim(f.event_id), '') = ''
    or c.event_category_name is null
    or c.event_category_name not in
       ('Networking', 'Tech Talk', 'Workshop', 'Entrepreneur', 'Conference', 'Hackathon', 'AI')
-   or f.date_key <> (extract(year from f.event_date)::int * 10000
-                   + extract(month from f.event_date)::int * 100
-                   + extract(day from f.event_date)::int)
+   or f.date_key <> ({{ as_int('extract(year from f.event_date)') }} * 10000
+                   + {{ as_int('extract(month from f.event_date)') }} * 100
+                   + {{ as_int('extract(day from f.event_date)') }})
