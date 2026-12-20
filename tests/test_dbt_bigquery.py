@@ -93,11 +93,29 @@ def test_bigquery_profile_uses_impersonation_and_has_a_cost_cap_and_no_key():
     assert re.search(r"^\s+type:\s*bigquery\s*$", block, re.MULTILINE)
     assert re.search(r"^\s+method:\s*oauth\s*$", block, re.MULTILINE)
     assert "impersonate_service_account" in block
-    cap = re.search(r"^\s+maximum_bytes_billed:\s*(\d+)\s*$", block, re.MULTILINE)
-    assert cap, "the BigQuery profile must cap bytes billed"
-    assert int(cap.group(1)) >= 10 * 1024 * 1024, "BigQuery bills at least 10 MiB per table, a lower cap cannot run"
+    cap = re.search(
+        r"^\s+maximum_bytes_billed:\s*\"\{\{\s*env_var\('DBT_BQ_MAX_BYTES_BILLED',\s*'(\d+)'\)\s*\|\s*as_number\s*\}\}\"\s*$",
+        block,
+        re.MULTILINE,
+    )
+    assert cap, "the BigQuery profile must cap bytes billed, from DBT_BQ_MAX_BYTES_BILLED with a default"
+    default = int(cap.group(1))
+    assert default >= 10 * 1024 * 1024, "BigQuery bills at least 10 MiB per table, a lower cap cannot run"
+    assert default >= 4 * 10 * 1024 * 1024, "the biggest dbt query reads 4 tables (about 40 MiB): keep headroom"
+    assert default <= 512 * 1024 * 1024, "a cap this high is no longer a seatbelt"
     for forbidden in ("keyfile", "private_key", "service-account-json", "method: service-account"):
         assert forbidden not in block, f"the profile must not use a key: found {forbidden}"
+
+
+def test_both_cost_caps_are_documented_in_env_example():
+    text = (ROOT / ".env.example").read_text(encoding="utf-8")
+    for name in ("BQ_MAX_BYTES_BILLED", "DBT_BQ_MAX_BYTES_BILLED"):
+        assert re.search(rf"^{name}=\s*$", text, re.MULTILINE), f"{name}= is missing from .env.example"
+
+
+def test_the_cost_report_query_exists_and_reads_job_history():
+    sql = (ROOT / "sql" / "bigquery" / "cost_report.sql").read_text(encoding="utf-8")
+    assert "INFORMATION_SCHEMA.JOBS_BY_PROJECT" in sql and "total_bytes_billed" in sql
 
 
 def test_default_target_is_still_ci():
