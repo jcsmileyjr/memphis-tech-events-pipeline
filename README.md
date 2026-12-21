@@ -409,6 +409,7 @@ The parity tests stay in CI: `TEST_DATABASE_URL` refuses Supabase by design. A m
 - [MCP server](docs/mcp-server.md)
 - [Dashboard design](docs/dashboard-design.md)
 - [Case study](docs/case-study.md)
+- [Warehouse comparison](docs/warehouse-comparison.md)
 
 ## About
 

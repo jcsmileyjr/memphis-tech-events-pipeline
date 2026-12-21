@@ -24,3 +24,20 @@ memphis_events:
       schema: "{{ env_var('DBT_SUPABASE_SCHEMA', 'analytics') }}"
       sslmode: require
       threads: 2
+    # BigQuery (Ticket B1). No key file: dbt uses Application Default Credentials and impersonates the
+    # dbt service account (it can read the star dataset and write only the analytics dataset).
+    # Needed: BQ_PROJECT, DBT_BQ_SERVICE_ACCOUNT, and DBT_SOURCE_SCHEMA=star (sources.yml reads it).
+    # maximum_bytes_billed caps every query dbt sends (default 128 MiB, set DBT_BQ_MAX_BYTES_BILLED to change).
+    # BigQuery bills at least 10 MiB per distinct table a query reads; the biggest dbt query so far read 4 tables
+    # (40 MiB), so 128 MiB leaves about 3x headroom. A query over the cap fails before it runs.
+    bigquery:
+      type: bigquery
+      method: oauth
+      project: "{{ env_var('BQ_PROJECT') }}"
+      dataset: "{{ env_var('DBT_BQ_DATASET', 'analytics') }}"
+      location: "{{ env_var('BQ_LOCATION', 'US') }}"
+      impersonate_service_account: "{{ env_var('DBT_BQ_SERVICE_ACCOUNT') }}"
+      maximum_bytes_billed: "{{ env_var('DBT_BQ_MAX_BYTES_BILLED', '134217728') | as_number }}"
+      job_execution_timeout_seconds: 300
+      job_retries: 1
+      threads: 2

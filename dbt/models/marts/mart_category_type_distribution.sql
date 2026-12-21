@@ -4,7 +4,7 @@
 select
     c.event_category_name as event_category,
     t.event_type_name     as event_type,
-    count(e.event_id)::int as event_count
+    {{ as_int('count(e.event_id)') }} as event_count
 from {{ source('star', 'dim_event_category') }} c
 cross join {{ source('star', 'dim_event_type') }} t
 left join {{ ref('stg_events') }} e

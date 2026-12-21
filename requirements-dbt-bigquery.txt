@@ -1,0 +1,6 @@
+# dbt on BigQuery (Ticket B1), kept apart from requirements-dbt.txt so CI and the Friday run install
+# exactly what they did before. Needs Python 3.13 or older (dbt-core 1.12 does not import on 3.15).
+#   py -3.13 -m venv .venv-dbt   (or the full path to a Python 3.13 python.exe)
+#   .\.venv-dbt\Scripts\python.exe -m pip install -r requirements-dbt-bigquery.txt
+dbt-core==1.12.8
+dbt-bigquery==1.12.5
