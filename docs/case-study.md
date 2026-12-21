@@ -94,6 +94,11 @@ flowchart LR
     G --> H[FastAPI<br/>read-only DB user]
     H --> I[Next.js dashboard]
     H --> J[MCP server<br/>read-only, stdio]
+    G --> K[dbt<br/>5 models, 37 tests]
+    K --> L[(analytics marts<br/>on Supabase)]
+    E -. "manual" .-> M[bq_load.py]
+    M -.-> N[(BigQuery<br/>star schema)]
+    N -.-> O[dbt on BigQuery<br/>same models]
 ```
 
 Each stage has one responsibility and can be re-run without repeating the ones before it.
