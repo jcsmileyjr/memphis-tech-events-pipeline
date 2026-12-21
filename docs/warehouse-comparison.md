@@ -1,57 +1,94 @@
 # Warehouse comparison: Supabase's Postgres, Databricks and BigQuery
 
-This page compares the three places this pipeline's event data lives. It is the write-up for ticket B1 (BigQuery as the second warehouse).
+## Bottom line
 
-## Read this first
+I loaded the same kind of data, about 470 Memphis tech events, into three warehouses and compared how each one behaves. BigQuery is the newest.
 
-- **Source tags.** Every claim carries one tag.
-  - **[observed]**: seen while doing ticket B1 (BigQuery work, December 2026).
-  - **[repo]**: already recorded in this repo (the Databricks run, the schema docs, `load.py`).
-  - **[not measured]**: nobody measured it, so this page does not guess.
-- **The three copies are not the same data.** BigQuery holds the 2026-12-12 snapshot (477 events). Databricks holds the 2026-11-28 snapshot (469 events). Supabase's Postgres has had Friday loads since. So this page compares *behavior*, not row counts across warehouses.
-- **The data is small** (about 470 events). Nothing here says how any warehouse behaves at large scale.
-- **Names.** "Supabase's Postgres" is the production warehouse. "The local Postgres" and "the throwaway CI Postgres" are test copies.
+- **It works.** The BigQuery loader follows the same safety rules as the Postgres loader. A second identical load inserted 0 rows. The same dbt models ran there with 42 of 42 tests passing, and five reports matched a local Postgres row for row.
+- **The most useful findings were about the platform, not the SQL:** what it bills, what it blocks, who can read a view, and how to recover from a bad load.
+- **My recommendation:** keep Supabase's Postgres for the live app. Treat BigQuery as a pay-per-query analytics copy. Treat Databricks as a lakehouse learning layer. The reasons and the limits are below.
+- **What is not proven** is listed at the end, so nobody has to guess.
+
+## How to read this page
+
+Every claim carries one tag:
+
+- **[observed]**: I saw it while doing the BigQuery work (December 2026).
+- **[repo]**: already recorded in this repository, such as the Databricks run or the schema docs.
+- **[not measured]**: nobody measured it, so this page does not guess.
+
+Two limits apply to everything below:
+
+- **The three copies hold different data.** BigQuery has the 2026-12-12 snapshot (477 events). Databricks has the 2026-11-28 snapshot (469 events). Supabase's Postgres has had Friday loads since. So this page compares *behavior*, not row counts across warehouses.
+- **The data is small.** Nothing here says how any of them behaves at large scale.
 
 ## Side by side
 
 | Topic | Supabase's Postgres | Databricks (Free Edition) | BigQuery |
 |---|---|---|---|
-| Role | Production. The API and dashboard read it. [repo] | Learning layer. Run once by hand on 2026-11-29. [repo] | Second warehouse. Loaded by hand. [observed] |
-| Free tier and limits | Not re-checked in B1. [not measured] | Serverless only, a fair-use quota with no published number, one 2X-Small SQL warehouse, non-commercial use. [repo] | The sandbox (no billing) blocks MERGE and other DML, so the loader cannot run there. Billing had to be turned on. Queries are free up to 1 TiB a month. [observed] |
-| Auth | A database URL in a secret. [repo] | Signed in to the workspace. Uploads by hand. [repo] | No key file. Service accounts reached by impersonation, with narrow dataset-level roles. [observed] |
-| How a load works | `load.py`: validate, upsert in one transaction, half-size guard, soft deletes. [repo] | Notebooks: bronze, silver MERGE, gold queries. [repo] | `bq_load.py`: the same validation, two staging load jobs, then one transactional MERGE script. [observed] |
-| Half-size guard and soft deletes | Yes. [repo] | Soft-delete path not exercised. [repo] | Ported and covered by tests. In the scratch bad-load test, the soft-delete path flagged 177 events inactive and the guard did not block it. [observed] |
-| Re-run of the same file | 0 inserted, N updated. [repo] | 0 inserted, 440 updated. [repo] | 0 inserted, 477 updated. [observed] |
-| Recovery from a bad load | Not part of B1. [not measured] | Not tested. [not measured] | A table snapshot and a time-travel copy both restored the exact original (matching fingerprint). [observed] |
-| Cost controls | Not applicable. [repo] | Quota set by Databricks. [repo] | A per-job bytes-billed cap in the loader and in dbt, plus a $5 budget alert. [observed] |
-| Views and read access | A read-only role. [repo] | Not tested. [not measured] | A view over `star` fails for a reader who has `analytics` only. Authorizing the `analytics` dataset on `star` fixes it. [observed] |
-| dbt models | 42 of 42 pass (run against a local Postgres in B1). [observed] | Not applicable. | 42 of 42 pass. [observed] |
-| Speed of one query | Not measured. | Not measured. | About 1.7 seconds per dbt job. [observed] |
-| Friday GitHub Actions run | Loads, then runs dbt. [repo] | Not included. [repo] | Not included. Loading and snapshots are manual. [observed] |
+| Role | Production: the API and dashboard read it [repo] | Learning layer, run once by hand on 2026-11-29 [repo] | Second warehouse, loaded by hand [observed] |
+| Free-tier limits | [not measured] | Serverless only, fair-use quota, one small SQL warehouse, non-commercial [repo] | The free sandbox blocks `MERGE`, so billing had to be on. Queries are free up to 1 TiB a month [observed] |
+| Access control | A database URL kept as a secret [repo] | Workspace sign-in, uploads by hand [repo] | No key files. One limited service account per job, reached by impersonation [observed] |
+| Re-run of the same file | 0 inserted, N updated [repo] | 0 inserted, 440 updated [repo] | 0 inserted, 477 updated [observed] |
+| Recovery from a bad load | [not measured] | [not measured] | Snapshot restore and time-travel restore both returned the exact original [observed] |
+| Cost controls | Not applicable | Quota set by Databricks [repo] | Per-job bytes-billed caps, a $5 budget alert with a forecast rule [observed] |
+| Views over raw tables | A read-only role [repo] | [not measured] | Views fail for a reader until the dataset is authorized [observed] |
+| dbt models | 42 of 42 pass, run against a local Postgres [observed] | Not applicable | 42 of 42 pass [observed] |
+| In the Friday automated run | Yes [repo] | No [repo] | No, loads and snapshots are manual [observed] |
 
 ## What the BigQuery work showed
 
-**1. The free sandbox cannot run this loader.** MERGE is DML, and the sandbox blocks DML. Turning on billing fixed it. Cost stayed tiny: about 5 GiB billed in a week, roughly 0.5% of the monthly free tier. [observed]
+Each finding ends with what I would do because of it.
 
-**2. A cap protects one job, not the month.** A job that would read more than its cap is refused before it runs.
-- BigQuery bills at least 10 MiB for every distinct table a query reads. A view over four tables needs about 40 MiB, even when the data is tiny.
-- A script's cap is one shared budget. When an earlier statement uses it up, the next one fails with "0 bytes left".
-- Proof: dbt with a 10 MiB cap failed 6 of 42 (the multi-table ones). The loader with a 50 MiB cap on the scratch dataset was refused, and the table's fingerprint did not change.
-- A budget alert only sends an email, hours late. It never stops spending. [observed]
+**1. The free sandbox cannot run this loader.** The loader upserts with `MERGE`, which is DML, and the sandbox blocks DML. Turning on billing fixed it. About 5 GiB was billed in a week, roughly 0.5% of the monthly free allowance. [observed]
+*So what:* read the platform's limits before designing around a feature.
 
-**3. Recovery works, but a bad load can look fine.** A load whose rows are wrong (names changed) passes the half-size guard, because the guard counts rows, not content. Snapshot restore and time-travel restore both returned the exact original. A snapshot with an expiry needs the `deleteSnapshot` permission, which `dataEditor` does not include, so the owner takes the snapshot and the loader restores it. [observed]
+**2. A cost cap protects one job, not the month.** A job over its cap is refused before it runs.
+- BigQuery bills at least 10 MiB for each distinct table a query reads. A view over four tables needs about 40 MiB even when the data is tiny.
+- A script's cap is one shared budget. When earlier statements use it up, the next one fails with "0 bytes left".
+- Proof: dbt with a 10 MiB cap failed 6 of 42 steps (the multi-table ones). The loader with a 50 MiB cap on a scratch dataset was refused, and the table's fingerprint did not change.
+- A budget alert only sends an email, sometimes hours late. It never stops spending. [observed]
 
-**4. A view is only as readable as the tables under it.** A reader with `analytics` access could read the stored tables but got Access Denied on every view, including a view over a view. One entry on `star` that authorizes the whole `analytics` dataset fixed both views. The reader still could not read `star` directly, and the fix survived a full dbt rebuild. This is what ticket B4's read-only account needs. [observed]
+*So what:* use both. Caps stop a bad query, and alerts tell you about a slow leak.
 
-**5. A Windows trap with exports.** `bq` writes one code page and PowerShell 5.1 reads another, so characters like the long dash turned into other letters. The comparison flagged 14 names. The fix is UTF-8 settings plus `Out-File -Encoding utf8`, never `>`. `bq` also writes some emoji as `\U0001d475`, which is not valid JSON, so the reader in `scripts/reconcile_marts.py` repairs it. [observed]
+**3. A row-count guard does not catch wrong content.** The loader refuses a file that looks too small. A load with wrong names passed that guard, and the soft-delete step flagged 177 events inactive. A table snapshot and a time-travel copy both restored the exact original. A snapshot with an expiry needs the `deleteSnapshot` permission, which the `dataEditor` role lacks, so the owner takes the snapshot and the loader restores it. [observed]
+*So what:* guards, backups and recovery are three layers. Test each one separately.
 
-**6. The marts matched.** Five BigQuery objects matched a local Postgres row for row (477, 18, 21, 18 and 23 rows). The check used the same file loaded into both, not Supabase's live marts. [observed]
+**4. A view is only readable if its tables are.** A reader with access to `analytics` could read the stored tables but got Access Denied on every view, including a view over a view. One entry that authorizes the whole `analytics` dataset on `star` fixed both. The reader still could not read `star` directly, and the fix survived a full dbt rebuild. [observed]
+*So what:* a read-only account for dashboards needs `dataViewer` on `analytics` and the authorization, and nothing on the raw tables.
 
-## When I would use which (opinion, not a measurement)
+**5. The marts matched.** Five BigQuery objects matched a local Postgres row for row (477, 18, 21, 18 and 23 rows). Both were loaded from the same file. This is not a comparison with Supabase's live marts. [observed]
+*So what:* it proves the SQL translation is faithful, not that the live data agrees.
 
-- **Supabase's Postgres** for the live app. It is simple, fast on small data and already wired to the API.
-- **BigQuery** as a pay-per-query analytics copy, once the cost caps and the authorized view are in place. Its per-job delay and 10 MiB minimum make it a poor fit for a busy app.
-- **Databricks** as a learning layer for lakehouse skills. The Free Edition limits keep it out of automation.
+**6. Each BigQuery job has overhead.** A dbt job took about 1.7 seconds. I did not measure the other warehouses, so this is not a comparison. [observed]
+
+## Decision criteria
+
+| If you need... | Choose | Why |
+|---|---|---|
+| A live app with fast, small queries | Supabase's Postgres | It is already wired to the API and has no per-query billing [repo] |
+| Analytics on a copy, with pay-per-use cost | BigQuery | Billing by bytes read, with caps and snapshots [observed] |
+| To practice lakehouse tools | Databricks | Free Edition limits keep it out of automation [repo] |
+
+What would change my mind: much larger data, many analysts querying at once, or a need for scheduled BigQuery runs would make BigQuery's case stronger. A need for low-latency queries would weaken it. None of these were tested.
+
+## How this was built
+
+I worked in three phases per step: diagnose (read only), propose (describe exactly what will change), then implement and verify, with my approval between phases. I ran every cloud command myself. An AI assistant helped me write and explain code, and I made the design decisions. Temporary test accounts and datasets were removed afterward.
+
+## Evidence in this repository
+
+- Loader: [`bq_load.py`](../bq_load.py), with [`sql/bigquery/load_events.sql`](../sql/bigquery/load_events.sql) and [`create_tables.sql`](../sql/bigquery/create_tables.sql)
+- Loader tests: [`tests/test_bq_load.py`](../tests/test_bq_load.py), [`tests/test_bq_load_live.py`](../tests/test_bq_load_live.py), and a test that fails if a key file is committed, [`tests/test_no_gcp_keys.py`](../tests/test_no_gcp_keys.py)
+- dbt on BigQuery: [`dbt/macros/portable.sql`](../dbt/macros/portable.sql) and [`dbt/profiles.yml`](../dbt/profiles.yml)
+- Row-for-row check: [`scripts/reconcile_marts.py`](../scripts/reconcile_marts.py)
+- Usage and cost: [`sql/bigquery/cost_report.sql`](../sql/bigquery/cost_report.sql)
+
+## Smaller traps
+
+- **Windows exports.** `bq` writes one code page and PowerShell 5.1 reads another, so the long dash in event names turned into other letters. The data was fine. Setting UTF-8 and using `Out-File -Encoding utf8` fixed it. `bq` also writes some emoji as `\U0001d475`, which is not valid JSON, so the reconciliation script repairs it. [observed]
+- **`groups` is a reserved word in BigQuery SQL.** Alias it. [observed]
+- **The local `test_run_summary` test writes into the local snapshot bucket.** A second run on the same day warns. [observed]
 
 ## Not tested
 
@@ -59,12 +96,9 @@ This page compares the three places this pipeline's event data lives. It is the 
 - Names with accented letters next to an AI keyword, in the regex translation.
 - Whether the authorization survives dropping and recreating `analytics`.
 - A project-wide daily query quota.
-- Databricks cost and speed, and any comparison against Supabase's live marts.
-- Whether the budget alert's recipients and forecast rule are set up as intended (the forecast alert is missing).
+- Who receives the budget alert emails.
+- Databricks cost and speed, any warehouse's query speed apart from BigQuery's job overhead, and any comparison against Supabase's live marts.
 
 ## How to repeat it
 
-- Loader: `bq_load.py`, with `sql/bigquery/load_events.sql` and `create_tables.sql`.
-- dbt: `dbt build --target bigquery` (see `dbt/profiles.yml` and `.env.example`).
-- Row-for-row check: `scripts/reconcile_marts.py`.
-- Usage and cost: `sql/bigquery/cost_report.sql`.
+Run the loader with `bq_load.py`, build the models with `dbt build --target bigquery`, compare with `scripts/reconcile_marts.py`, and read usage with `sql/bigquery/cost_report.sql`. Environment variables are listed in `.env.example`.
