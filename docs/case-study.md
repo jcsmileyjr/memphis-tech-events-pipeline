@@ -21,6 +21,7 @@ The pipeline runs weekly, validates the data before loading it, prevents duplica
 - **Automation:** pytest and GitHub Actions on every push and pull request, plus a scheduled weekly pipeline
 - **Delivery:** a read-only FastAPI service, a Next.js dashboard and a read-only MCP server
 - **Infrastructure:** a Docker image built and checked in CI
+- **Cloud warehouses:** a second warehouse on BigQuery with an idempotent load, tested recovery from a bad load, per-job cost caps and least-privilege service accounts (section 13)
 
 ## Results at a glance
 
@@ -121,6 +122,8 @@ The separation is intentional: the test workflow never receives real credentials
 **Automation:** GitHub Actions
 **Containerization:** Docker
 **Snapshot storage (optional):** S3-compatible bucket (RustFS in Docker locally; GCP is the cloud target)
+**Transformation:** dbt (five models and 37 data tests)
+**Second warehouse:** BigQuery, loaded by hand
 
 ```mermaid
 flowchart LR
@@ -131,6 +134,8 @@ flowchart LR
 ```
 
 The dashed arrows are the optional snapshot side copy. The weekly production run does not use them.
+
+**dbt marts.** Five dbt models (one staging view and four marts, two of them tables and two views) build on the star schema in a separate `analytics` schema, with 37 data tests. They run in CI against a throwaway Postgres and weekly in production against Supabase after a green load. The same models also run on BigQuery through portable macros, so one set of SQL serves both warehouses (section 13).
 
 The warehouse is a star schema with one fact table and four dimensions. The fact table is keyed by Contentful's source event ID.
 
@@ -212,6 +217,8 @@ The warehouse stayed at 450 events (its size at the time). That test matters bec
 
 Removed events are flagged as inactive instead of deleted. The loader also refuses a snapshot that is less than half the current warehouse size, which protects the warehouse from mass deactivation if an extract unexpectedly returns a tiny dataset.
 
+That guard counts rows, not content. A load with wrong names passes it. That is why I tested recovery separately, from a snapshot and from time travel, on the BigQuery copy (section 13).
+
 ### Rejected-row gate
 
 The loader can skip invalid rows and still exit successfully, so a technically successful workflow could produce an incomplete warehouse. I added a gate that turns the run red if any rows are rejected. The run summary reports the extract, transform and load counts so the result is visible instead of buried in logs.
@@ -243,6 +250,8 @@ Runs every Friday night (Central time) and can also be started manually, with an
 7. stores the raw and clean files as artifacts for 30 days
 
 After a fully green load, a separate `dbt` job builds and tests the dbt marts in an `analytics` schema on Supabase. It connects as a role that can read the star schema and write only to `analytics`, so dbt cannot change the loaded data. A dbt failure turns only that job red and is listed in the run summary; the load has already finished. The AI-events mart is a view, so its "has upcoming events" flag is computed when it is queried and cannot go stale between runs. The API and dashboard still read the API's own SQL.
+
+The BigQuery load and its snapshots are not part of this workflow. They are manual for now.
 
 **Pull-request code should never have access to real credentials.** That was one of the most important design decisions in the project. The pipeline workflow also masks pieces of the database connection string so a connection error can't leak them into a public log, and a concurrency rule stops two loads from running at once.
 
@@ -319,6 +328,15 @@ The API only needs `SELECT`, so it has no permission to modify data.
 ### Separate trusted and untrusted execution
 Tests run on pull requests without secrets. The pipeline that reads secrets runs only on a schedule or by hand.
 
+### No key files for the second warehouse
+Each BigQuery job has its own service account with the smallest roles that work, reached by impersonation, so no key file exists to leak. A test fails if a key file is committed.
+
+### Caps per job, plus an alert
+A cost cap refuses a too-large query before it runs. A budget alert only emails me. I use both, because neither does the other's job.
+
+### Authorize the dataset, not each view
+One entry lets every view in the `analytics` dataset read the raw tables for a reader who cannot read those tables directly.
+
 ---
 
 # 9. How I worked with AI
@@ -338,6 +356,7 @@ Several decisions were mine and changed the implementation:
 - For the AI chart, I had the work done in gated phases: read-only queries first, a written proposal I approved, then implementation.
 - I chose to add product terms to the keyword list instead of searching descriptions or maintaining an exclusion list, after seeing which events each option added.
 - I ran the new database tests against a local PostgreSQL myself.
+- For the BigQuery work, I used three phases per step: diagnose (read only), propose (describe the exact change), then implement and verify, with my approval between phases. I ran every cloud command myself, and the assistant never created or changed anything in Google Cloud.
 
 The important part was not generating code quickly. It was **reviewing the output against the data and overriding the implementation when the evidence required it.**
 
@@ -356,6 +375,12 @@ The AI category alone would have shown zero AI events for four months, which mea
 
 ### A successful process can still produce a bad result
 The rejected-row gate exists because a job that exits cleanly can still leave incomplete output.
+
+### Guards, backups and recovery are three layers
+A guard that counts rows missed bad content. I only learned that by loading bad data on purpose, then restoring the original.
+
+### A cost cap is not a budget
+A cap protects one job. An alert warns about the month. Neither does the other's job.
 
 ### What I'd do differently
 Write the tests and schedule the pipeline from the start, not after the first manual loads. Doing so would have caught problems sooner and kept the warehouse current from the first week.
@@ -376,6 +401,8 @@ This project is intentionally not presented as a finished production platform.
 - "AI event" is a name-keyword heuristic on top of an inconsistent category. It can miss AI events whose names use a term not on the list, and can match one that is not about AI. The latest month is provisional, and the first month starts partway through.
 - The Docker image is not used by the weekly run.
 - There is no alerting beyond a failed GitHub Actions run.
+- BigQuery is loaded by hand and is not part of the weekly run.
+- The BigQuery marts were reconciled against a local Postgres, not Supabase's live marts.
 
 ### Next
 
@@ -384,6 +411,8 @@ This project is intentionally not presented as a finished production platform.
 3. Run the weekly pipeline from the Docker image, or remove the unused image.
 4. Add stronger operational alerting.
 5. Consider Contentful's Sync API for incremental loads and explicit deletions.
+6. Add a read-only BigQuery account for the dashboard, using the authorized dataset.
+7. Automate the BigQuery load and snapshots, which needs keyless authentication from GitHub Actions.
 
 ---
 
@@ -451,6 +480,65 @@ Free Edition is serverless-only with a fair-use quota and no scheduling here, so
 
 ---
 
+# 13. Second warehouse on BigQuery: reconciliation note
+
+> **Status: loaded and tested in BigQuery in December 2026.** The load is idempotent, a deliberately bad load was recovered exactly, and five dbt objects matched a local Postgres row for row. The comparison used a local Postgres loaded from the same file, not Supabase's live marts, so it shows that the SQL translates faithfully, not that the live data agrees. BigQuery is loaded by hand and is not part of the weekly automated run.
+
+Supabase's Postgres stays the source of truth. The BigQuery layer loads a clean snapshot (`events_clean_2026-12-12.json`, 477 events) into the same star schema, using a load script that follows the same safety rules as `load.py`: validation, a half-size guard, soft deletes, and a catch-all group. The same dbt models then build on top. The snapshot is later than the one Databricks used (2026-11-28, 469 events), so the three warehouses hold different data and this section compares behavior, not row counts across them.
+
+### Re-run check (two loads)
+
+| Run | File | Inserted / updated | Rows / distinct / active after |
+|---|---|---|---|
+| 1 | `events_clean_2026-12-12.json` | 477 / 0 | 477 / 477 / 477 |
+| 2 | the same file again | 0 / 477 | 477 / 477 / 477 |
+
+The second run inserted nothing, and the row counts did not change. It reports 477 updated because, like `load.py`, the load rewrites every matched row. The dimension tables held 30 groups, 3 event types and 7 categories after both runs.
+
+### Mart comparison against a local Postgres
+
+The same file was loaded into a throwaway local Postgres, `dbt build --target ci` ran there (42 of 42 passed), and each object's rows were compared with the BigQuery export, value for value.
+
+| Object | Kind | Rows | Match? |
+|---|---|---|---|
+| `stg_events` | view | 477 | Yes |
+| `mart_events_per_month` | table | 18 | Yes |
+| `mart_category_type_distribution` | table | 21 | Yes |
+| `mart_ai_events_per_month` | view | 18 | Yes |
+| `mart_trending_groups` | view | 23 | Yes, and the order matched too |
+
+A first comparison showed 14 name mismatches in `stg_events`. They were not data errors. PowerShell 5.1 read the exporter's output in a different code page and turned characters like the long dash into other letters. After a UTF-8 re-export, all five objects matched.
+
+### Recovery from a bad load
+
+On a scratch copy of the data, I loaded the first 300 events with their names changed on purpose. The half-size guard passed, because it counts rows and not content. The load updated 300 rows and flagged 177 inactive. I then restored the table two ways: from a table snapshot, and from a time-travel copy. Both returned a table with the same checksum as before the bad load, with primary key and defaults intact.
+
+### Cost controls
+
+| Control | Setting | Evidence |
+|---|---|---|
+| Loader cap, per job | 512 MiB default | The biggest load script billed 130 MiB. With a 50 MiB cap on the scratch dataset, the load was refused and the table was unchanged |
+| dbt cap, per job | 128 MiB default | The biggest dbt query billed 40 MiB. With a 10 MiB cap, 6 of 42 steps failed and the rest passed or were skipped. A normal rebuild passed 42 of 42 |
+| Budget alert | $5 on this project, with a forecast rule | An alert emails me. It does not stop spending |
+
+BigQuery bills at least 10 MiB for each distinct table a query reads, and a script's cap is one shared budget. A week of testing billed about 5 GiB, roughly 0.5% of the monthly free allowance. A cap protects one job, not the month.
+
+### Access to views
+
+A reader with access to the `analytics` dataset only could query the stored tables but got "Access Denied" on every view, including a view built on another view, because the views read the raw `star` tables. Authorizing the whole `analytics` dataset on `star` fixed it with one entry. The reader still could not query `star` directly, and the fix survived a full dbt rebuild.
+
+### What matched, what differed, and why
+
+- **Matched:** the re-run check, five dbt objects, and the recovery results.
+- **Differed:** the BigQuery sandbox blocks the `MERGE` the loader needs, so billing had to be turned on. Each BigQuery job also took about 1.7 seconds, which I did not measure on the other warehouses.
+- **Not compared:** Supabase's live marts, which have had weekly loads since 2026-12-12.
+
+### What this does not show
+
+BigQuery is a manual, one-off layer for now. It is not part of the Friday run, and automating it would need keyless authentication from GitHub Actions. I did not test whether replacing a table resets its time-travel history, accented letters next to an AI keyword, whether the authorization survives dropping and recreating `analytics`, a project-wide daily quota, or who receives the budget alert emails. There is no Databricks cost or speed measurement either. The full side-by-side is in [warehouse-comparison.md](warehouse-comparison.md).
+
+---
+
 # Technical appendix
 
 The sections below are for readers who want implementation-level detail.
@@ -509,4 +597,13 @@ A bulk edit made 298 of 440 records share one `updated_at` date, so I used `crea
 
 ### Supabase connection details
 GitHub Actions runners are IPv4-only, so I used the Supabase session pooler, which needs a username that includes the project reference (`postgres.<project-ref>`). The read-only API user follows the same pattern.
+
+### `MERGE` blocked in the BigQuery free sandbox
+The loader's upsert is DML, which the sandbox does not allow, so I turned on billing.
+
+### A BigQuery snapshot needs one more permission
+Setting an expiry needs `deleteSnapshot`, which the `dataEditor` role lacks. The owner takes the snapshot, and the loader restores it.
+
+### PowerShell garbled non-ASCII characters in exports
+The data was fine. Setting UTF-8 and writing files with `Out-File -Encoding utf8` fixed it.
 
