@@ -1,10 +1,12 @@
 # Building a Production-Style Data Pipeline for 469 Memphis Tech Events
 
-**Python ETL → PostgreSQL warehouse → FastAPI → Next.js dashboard → GitHub Actions → Docker**
+**Python ETL → PostgreSQL + BigQuery warehouses → dbt → FastAPI → Next.js dashboard → GitHub Actions → Docker**
 
 I built an automated data pipeline that turns 469 Memphis Tech Scene event listings from a publishing CMS into a clean, queryable PostgreSQL warehouse, then serves that data through an API, a dashboard and a read-only MCP server for AI assistants.
 
 The pipeline runs weekly, validates the data before loading it, prevents duplicate records on re-runs, and fails the workflow when rows are rejected.
+
+I then added dbt models on top of the warehouse and a second warehouse on Google BigQuery. On BigQuery I tested idempotent loads, recovery from a bad load, per-job cost caps and least-privilege access, and five dbt objects matched the Postgres copy row for row (section 13).
 
 **Links:** [Code on GitHub](https://github.com/jcsmileyjr/memphis-tech-events-pipeline) · [Test and pipeline runs](https://github.com/jcsmileyjr/memphis-tech-events-pipeline/actions)
 
@@ -36,6 +38,7 @@ The pipeline runs weekly, validates the data before loading it, prevents duplica
 | API | Read-only FastAPI service |
 | Dashboard | Next.js dashboard answering five analytical questions, including whether AI is growing or everything is |
 | MCP server | Read-only, three tools, GET requests only, no database credentials |
+| Second warehouse | BigQuery loaded by hand, with five dbt objects reconciled row for row against a local Postgres |
 
 ---
 
