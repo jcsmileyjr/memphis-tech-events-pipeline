@@ -1,0 +1,120 @@
+<svg viewBox="0 0 1000 850" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="t d" font-family="Arial, Helvetica, sans-serif">
+  <title id="t">Pipeline data flow</title>
+  <desc id="d">Contentful Content Delivery API, extract.py, data/raw, transform.py, data/clean, load.py, PostgreSQL star schema hosted on Supabase, then FastAPI with a read-only DB user feeding two consumers: the Next.js dashboard and a read-only MCP server (stdio). From PostgreSQL, dbt (5 models, 37 tests) builds analytics marts on Supabase. A separate manual path, not part of the weekly run, loads the same data/clean file with bq_load.py into a BigQuery star schema, where dbt builds the same models.</desc>
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#2350CB"/>
+    </marker>
+    <marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#6b7280"/>
+    </marker>
+  </defs>
+  <rect width="1000" height="850" fill="#ffffff"/>
+
+  <g stroke="#2350CB" stroke-width="2.5" fill="none" marker-end="url(#arr)">
+    <!-- row 1 L→R -->
+    <line x1="310" y1="72" x2="358" y2="72"/>
+    <line x1="640" y1="72" x2="688" y2="72"/>
+    <!-- raw to transform -->
+    <line x1="830" y1="114" x2="830" y2="168"/>
+  </g>
+
+  <!-- Row 1 -->
+  <g text-anchor="middle">
+    <rect x="30" y="30" width="280" height="84" rx="14" fill="#dbeafe" stroke="#2350CB" stroke-width="2"/>
+    <text x="170" y="64" font-size="18" font-weight="700" fill="#1f2937">Contentful</text>
+    <text x="170" y="90" font-size="14" fill="#374151">Content Delivery API</text>
+
+    <rect x="360" y="30" width="280" height="84" rx="14" fill="#dbeafe" stroke="#2350CB" stroke-width="2"/>
+    <text x="500" y="64" font-size="18" font-weight="700" fill="#1f2937">extract.py</text>
+    <text x="500" y="90" font-size="14" fill="#374151">paginated pull</text>
+
+    <rect x="690" y="30" width="280" height="84" rx="14" fill="#f3e8ff" stroke="#a855f7" stroke-width="2"/>
+    <text x="830" y="64" font-size="18" font-weight="700" fill="#1f2937">data/raw</text>
+    <text x="830" y="90" font-size="14" fill="#374151">untouched JSON snapshot</text>
+  </g>
+
+  <!-- Row 2 (right to left) -->
+  <g stroke="#2350CB" stroke-width="2.5" fill="none" marker-end="url(#arr)">
+    <line x1="688" y1="212" x2="642" y2="212"/>
+    <line x1="358" y1="212" x2="312" y2="212"/>
+    <line x1="170" y1="254" x2="170" y2="308"/>
+  </g>
+  <g text-anchor="middle">
+    <rect x="690" y="170" width="280" height="84" rx="14" fill="#dbeafe" stroke="#2350CB" stroke-width="2"/>
+    <text x="830" y="204" font-size="18" font-weight="700" fill="#1f2937">transform.py</text>
+    <text x="830" y="230" font-size="14" fill="#374151">flatten, standardize, validate</text>
+
+    <rect x="360" y="170" width="280" height="84" rx="14" fill="#f3e8ff" stroke="#a855f7" stroke-width="2"/>
+    <text x="500" y="204" font-size="18" font-weight="700" fill="#1f2937">data/clean</text>
+    <text x="500" y="230" font-size="14" fill="#374151">clean JSON</text>
+
+    <rect x="30" y="170" width="280" height="84" rx="14" fill="#dbeafe" stroke="#2350CB" stroke-width="2"/>
+    <text x="170" y="204" font-size="18" font-weight="700" fill="#1f2937">load.py</text>
+    <text x="170" y="230" font-size="14" fill="#374151">dimensions first, then facts</text>
+  </g>
+
+  <!-- Row 3 (left to right) -->
+  <g stroke="#2350CB" stroke-width="2.5" fill="none" marker-end="url(#arr)">
+    <line x1="310" y1="352" x2="358" y2="352"/>
+    <line x1="640" y1="352" x2="688" y2="352"/>
+    <!-- FastAPI to MCP server -->
+    <line x1="500" y1="394" x2="500" y2="448"/>
+    <!-- PostgreSQL to dbt -->
+    <line x1="170" y1="394" x2="170" y2="448"/>
+    <!-- dbt to analytics marts -->
+    <line x1="170" y1="534" x2="170" y2="588"/>
+  </g>
+  <g text-anchor="middle">
+    <rect x="30" y="310" width="280" height="84" rx="14" fill="#f3e8ff" stroke="#a855f7" stroke-width="2"/>
+    <text x="170" y="344" font-size="18" font-weight="700" fill="#1f2937">PostgreSQL</text>
+    <text x="170" y="370" font-size="14" fill="#374151">star schema, hosted on Supabase</text>
+
+    <rect x="360" y="310" width="280" height="84" rx="14" fill="#dbeafe" stroke="#2350CB" stroke-width="2"/>
+    <text x="500" y="344" font-size="18" font-weight="700" fill="#1f2937">FastAPI</text>
+    <text x="500" y="370" font-size="14" fill="#374151">read-only DB user</text>
+
+    <rect x="690" y="310" width="280" height="84" rx="14" fill="#dbeafe" stroke="#2350CB" stroke-width="2"/>
+    <text x="830" y="358" font-size="18" font-weight="700" fill="#1f2937">Next.js dashboard</text>
+  </g>
+
+  <!-- Row 4: second consumer of the API, and dbt on the warehouse -->
+  <g text-anchor="middle">
+    <rect x="30" y="450" width="280" height="84" rx="14" fill="#dbeafe" stroke="#2350CB" stroke-width="2"/>
+    <text x="170" y="484" font-size="18" font-weight="700" fill="#1f2937">dbt</text>
+    <text x="170" y="510" font-size="14" fill="#374151">5 models, 37 tests, weekly</text>
+
+    <rect x="360" y="450" width="280" height="84" rx="14" fill="#dbeafe" stroke="#2350CB" stroke-width="2"/>
+    <text x="500" y="484" font-size="18" font-weight="700" fill="#1f2937">MCP server</text>
+    <text x="500" y="510" font-size="14" fill="#374151">read-only, stdio</text>
+  </g>
+
+  <!-- Row 5: dbt output -->
+  <g text-anchor="middle">
+    <rect x="30" y="590" width="280" height="84" rx="14" fill="#f3e8ff" stroke="#a855f7" stroke-width="2"/>
+    <text x="170" y="624" font-size="18" font-weight="700" fill="#1f2937">analytics marts</text>
+    <text x="170" y="650" font-size="14" fill="#374151">tables and views on Supabase</text>
+  </g>
+
+  <!-- Manual lane: second warehouse -->
+  <line x1="30" y1="706" x2="970" y2="706" stroke="#9ca3af" stroke-width="1.5" stroke-dasharray="6 6"/>
+  <text x="30" y="736" font-size="15" font-style="italic" fill="#4b5563">Manual path, not part of the weekly run: loads the same data/clean file</text>
+
+  <g stroke="#6b7280" stroke-width="2.5" fill="none" stroke-dasharray="8 6" marker-end="url(#arr2)">
+    <line x1="310" y1="792" x2="358" y2="792"/>
+    <line x1="640" y1="792" x2="688" y2="792"/>
+  </g>
+  <g text-anchor="middle">
+    <rect x="30" y="750" width="280" height="84" rx="14" fill="#dbeafe" stroke="#2350CB" stroke-width="2" stroke-dasharray="8 6"/>
+    <text x="170" y="784" font-size="18" font-weight="700" fill="#1f2937">bq_load.py</text>
+    <text x="170" y="810" font-size="14" fill="#374151">same safety rules as load.py</text>
+
+    <rect x="360" y="750" width="280" height="84" rx="14" fill="#f3e8ff" stroke="#a855f7" stroke-width="2" stroke-dasharray="8 6"/>
+    <text x="500" y="784" font-size="18" font-weight="700" fill="#1f2937">BigQuery</text>
+    <text x="500" y="810" font-size="14" fill="#374151">star schema</text>
+
+    <rect x="690" y="750" width="280" height="84" rx="14" fill="#dbeafe" stroke="#2350CB" stroke-width="2" stroke-dasharray="8 6"/>
+    <text x="830" y="784" font-size="18" font-weight="700" fill="#1f2937">dbt on BigQuery</text>
+    <text x="830" y="810" font-size="14" fill="#374151">same models, 42 of 42 pass</text>
+  </g>
+</svg>
