@@ -1,0 +1,5 @@
+# Kafka transport experiment (kafka_transport/), kept apart so the Friday run installs nothing new.
+# Install on top of requirements-dev.txt (and requirements-bigquery.txt for the BigQuery consumer):
+#   .\.venv\Scripts\python.exe -m pip install -r requirements-kafka.txt
+confluent-kafka==2.16.2
+jsonschema==4.26.0

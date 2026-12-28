@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Event message, schema version 1",
+  "description": "One cleaned event, as transform.py writes it. Allowed types, categories and date formats are checked by load.build_event, so that list lives in one place.",
+  "type": "object",
+  "required": ["event_id", "date", "name", "event_type", "event_category", "created_at", "updated_at"],
+  "properties": {
+    "event_id": { "type": "string", "minLength": 1 },
+    "created_at": { "type": "string", "minLength": 1 },
+    "updated_at": { "type": "string", "minLength": 1 },
+    "name": { "type": "string", "minLength": 1 },
+    "date": { "type": "string", "minLength": 1 },
+    "time": { "type": ["string", "null"] },
+    "event_type": { "type": "string" },
+    "event_category": { "type": "string" },
+    "group_id": { "type": ["integer", "null"], "minimum": 0, "maximum": 2147483647 },
+    "description": { "type": ["string", "null"] },
+    "short_intro": { "type": ["string", "null"] }
+  }
+}
