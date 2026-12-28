@@ -18,6 +18,12 @@ SMALL_FIXTURE = FIXTURES / "events_clean_small.json"
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
+# Turn load_dotenv() into a no-op for the whole test run. Some modules call it when they are
+# imported (extract.py, api/db.py), which would put the developer's real .env settings back
+# after a fixture had removed them. Set here, before any test module is imported; test
+# subprocesses inherit it. dotenv_values() is not affected.
+os.environ["PYTHON_DOTENV_DISABLED"] = "1"
+
 # The pipeline Docker test image contains tests/ but not api/ or mcp_server/ (see
 # .dockerignore), so tests for those two packages are not collected there. In a normal
 # checkout both folders exist and every one of these tests runs.
@@ -38,6 +44,7 @@ def _run_from_repo_root(monkeypatch):
 def _snapshots_start_unconfigured(monkeypatch):
     """No test may see a developer's real SNAPSHOT_S3_* settings or .env, or talk to a real bucket.
 
+    This removes settings exported in the shell; PYTHON_DOTENV_DISABLED (above) covers .env.
     Tests that need snapshot settings set them explicitly (see tests/test_snapshots.py).
     """
     import snapshots

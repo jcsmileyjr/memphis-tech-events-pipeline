@@ -9,6 +9,7 @@ emails the real raw data contains; the tests check it never reaches a manifest o
 import importlib
 import json
 import logging
+import os
 import sys
 from pathlib import Path
 
@@ -314,6 +315,17 @@ def test_extract_with_settings_writes_the_untouched_raw_file(s3, tmp_path, monke
     local = next((tmp_path / "data" / "raw").glob("events_*.json"))
     key = snapshots.key_from_filename(local)
     assert snapshots.read_snapshot("raw", key) == {local.name: local.read_bytes()}
+
+
+def test_load_dotenv_does_nothing_during_tests(tmp_path):
+    """A module that calls load_dotenv() on import must not bring real settings back."""
+    from dotenv import load_dotenv
+
+    env_file = tmp_path / ".env"
+    env_file.write_text("SNAPSHOT_S3_BUCKET=decoy-bucket\n", encoding="utf-8")
+
+    assert load_dotenv(env_file) is False
+    assert snapshots.ENV_BUCKET not in os.environ
 
 
 # --- the bucket is private ---------------------------------------------------------

@@ -1,0 +1,38 @@
+# One Redpanda broker for local learning (Ticket B2). Nothing in the Friday workflow uses this file.
+#   docker compose -f kafka_transport/docker-compose.yml up -d      start
+#   docker compose -f kafka_transport/docker-compose.yml down       stop (messages are kept)
+#   docker compose -f kafka_transport/docker-compose.yml down -v    stop AND delete every message
+#
+# The Kafka port is published on 127.0.0.1 only, so other computers cannot reach it.
+# No password: it is reachable only from this computer.
+
+name: mtsn-kafka
+
+services:
+  redpanda:
+    # Redpanda v26.3.2, pinned by digest (same reasoning as the Dockerfile base image).
+    image: docker.redpanda.com/redpandadata/redpanda@sha256:ba4172f2ca0b196344b96a41e0ce557ddd3fab46523b0724df313ab87886ecdd
+    container_name: mtsn-redpanda
+    command:
+      - redpanda
+      - start
+      - --mode=dev-container
+      - --smp=1
+      - --memory=1G
+      - --default-log-level=warn
+      # "internal" is for rpk inside the container, "external" is for Python on this computer (127.0.0.1, not "localhost", which tries IPv6 first).
+      - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr=internal://redpanda:9092,external://127.0.0.1:19092
+      # Two items on purpose: rpk rejects the one-word form --set=key=value.
+      - --set
+      - redpanda.auto_create_topics_enabled=false
+      # Do not send usage statistics to Redpanda.
+      - --set
+      - redpanda.enable_metrics_reporter=false
+    ports:
+      - "127.0.0.1:19092:19092"
+    volumes:
+      - redpanda-data:/var/lib/redpanda/data
+
+volumes:
+  redpanda-data:
