@@ -72,7 +72,7 @@ docker exec mtsn-redpanda rpk group seek events-to-postgres --to start
 ## Rejected messages
 
 ```powershell
-docker exec mtsn-redpanda rpk topic consume events.rejected --offset start:end
+docker exec mtsn-redpanda rpk topic consume events.rejected -o :end
 ```
 
 Each carries the original bytes and headers with the reason, consumer group and source position.
