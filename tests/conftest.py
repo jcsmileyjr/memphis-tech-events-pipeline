@@ -32,6 +32,12 @@ if not (ROOT / "api").is_dir():
     collect_ignore += ["test_api_search.py", "test_dbt_parity.py"]
 if not (ROOT / "mcp_server").is_dir():
     collect_ignore += ["test_mcp_tools.py", "test_mcp_readonly.py", "test_mcp_no_secrets.py"]
+# The image also lacks the BigQuery loader, its SQL and dbt models, and the ignore files and
+# .env.example that the credential checks read. The other CI test job runs all of these.
+if not (ROOT / "bq_load.py").is_file():
+    collect_ignore += ["test_bq_load.py", "test_bq_load_live.py", "test_dbt_bigquery.py"]
+if not (ROOT / ".dockerignore").is_file():
+    collect_ignore += ["test_no_gcp_keys.py"]
 
 
 @pytest.fixture(autouse=True)
