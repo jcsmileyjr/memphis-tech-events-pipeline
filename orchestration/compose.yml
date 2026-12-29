@@ -1,0 +1,110 @@
+# Local Airflow for learning (Ticket B3). Trimmed from the official 3.4.1 Compose file:
+# LocalExecutor, so no Redis, worker or triggerer. Not for production.
+# Nothing in the Friday GitHub Actions run uses this file.
+#
+# Run from the project root (first: python orchestration/setup_env.py):
+#   docker compose --env-file .env.airflow -f orchestration/compose.yml up -d --build     start
+#   docker compose --env-file .env.airflow -f orchestration/compose.yml down              stop
+#   docker compose --env-file .env.airflow -f orchestration/compose.yml down -v           stop AND erase history
+#
+# SECURITY: the scheduler gets the Docker socket so tasks can start containers. Anything that
+# takes over the scheduler can control Docker on this computer. Stop Airflow when not using it.
+#
+# Secrets come from .env.airflow, one named variable at a time. Never add "env_file:" here.
+
+name: mtsn-airflow
+
+x-airflow: &airflow
+  image: mtsn-airflow:local
+  build:
+    context: .
+    dockerfile: Dockerfile.airflow
+  environment: &airflow-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__PARALLELISM: "4"
+    AIRFLOW__API__WORKERS: "1"
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg://airflow:${AIRFLOW_META_PASSWORD:?run orchestration/setup_env.py}@postgres/airflow
+    AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY:?run orchestration/setup_env.py}
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-apiserver:8080/execution/
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET:?run orchestration/setup_env.py}
+    # One user, "admin". Airflow makes up the password and writes it to the file below.
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS: "admin:admin"
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_PASSWORDS_FILE: /opt/airflow/auth/passwords.json
+    PYTHONDONTWRITEBYTECODE: "1"
+  volumes: &airflow-volumes
+    - ./dags:/opt/airflow/dags:ro
+    - airflow-logs:/opt/airflow/logs
+    - airflow-auth:/opt/airflow/auth
+  depends_on: &airflow-depends
+    airflow-init:
+      condition: service_completed_successfully
+  restart: unless-stopped
+
+services:
+  postgres:
+    # Airflow's own records (run history). NOT the database the pipeline loads.
+    image: postgres@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: ${AIRFLOW_META_PASSWORD:?run orchestration/setup_env.py}
+      POSTGRES_DB: airflow
+    volumes:
+      - airflow-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "airflow"]
+      interval: 10s
+      retries: 5
+    restart: unless-stopped
+
+  # Runs once: makes the volumes writable and creates or upgrades Airflow's tables.
+  airflow-init:
+    <<: *airflow
+    user: "0:0"
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - chown -R 50000:0 /opt/airflow/auth /opt/airflow/logs && exec /entrypoint airflow db migrate
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  airflow-apiserver:
+    <<: *airflow
+    command: api-server
+    ports:
+      - "127.0.0.1:8080:8080"   # web page, this computer only
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/api/v2/monitor/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  airflow-scheduler:
+    <<: *airflow
+    command: scheduler
+    # Tasks run inside this container, so it alone gets the Docker socket and the task secrets.
+    environment:
+      <<: *airflow-env
+      LOCAL_PG_USER: ${LOCAL_PG_USER:?run orchestration/setup_env.py}
+      LOCAL_PG_PASSWORD: ${LOCAL_PG_PASSWORD:?run orchestration/setup_env.py}
+      LOCAL_PG_PORT: ${LOCAL_PG_PORT:?run orchestration/setup_env.py}
+      LOCAL_PG_DBNAME: ${LOCAL_PG_DBNAME:?run orchestration/setup_env.py}
+    volumes:
+      - ./dags:/opt/airflow/dags:ro
+      - airflow-logs:/opt/airflow/logs
+      - airflow-auth:/opt/airflow/auth
+      - /var/run/docker.sock:/var/run/docker.sock
+    group_add:
+      - "0"   # the socket belongs to group 0 on Docker Desktop
+
+  airflow-dag-processor:
+    <<: *airflow
+    command: dag-processor
+
+volumes:
+  airflow-db:
+  airflow-logs:
+  airflow-auth:
