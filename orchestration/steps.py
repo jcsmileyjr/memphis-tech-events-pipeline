@@ -3,6 +3,8 @@
     python orchestration/steps.py bucket              # save today's raw and clean snapshots (strict)
     python orchestration/steps.py publish --key KEY   # snapshot clean/KEY -> Kafka
     python orchestration/steps.py reconcile           # the two sinks must hold the same data
+    python orchestration/steps.py reconcile --facts-only   # backfill: event tables only, no dbt marts
+    python orchestration/steps.py reset-backfill      # empty the backfill copy (never the live tables)
 
 bucket and publish print their result as the LAST line: Airflow passes that line to the next task.
 """
@@ -24,6 +26,9 @@ log = logging.getLogger("steps")
 RAW_DIR = ROOT / "data" / "raw"
 CLEAN_DIR = ROOT / "data" / "clean"
 BQ_MARTS_DATASET = "analytics_kafka"
+# The only places reset-backfill may delete. Same names as orchestration/dags/targets.py.
+BACKFILL_SCHEMA = "backfill"
+BACKFILL_DATASET = "star_kafka_backfill"
 
 
 # ---------------------------------------------------------------------------
@@ -100,11 +105,41 @@ def publish(key: str) -> str:
 
 
 # ---------------------------------------------------------------------------
+# reset-backfill
+# ---------------------------------------------------------------------------
+
+def reset_backfill(postgres=None, bigquery=None) -> None:
+    """Empty the backfill copy, so it holds exactly one snapshot. Deletes nothing anywhere else."""
+    from kafka_transport.sink_bigquery import TABLES, BigQuerySink
+    from kafka_transport.sink_postgres import PostgresSink
+
+    postgres = postgres or PostgresSink.from_env()
+    bigquery = bigquery or BigQuerySink.from_env()
+    # Check BOTH before deleting anything.
+    if postgres.schema != BACKFILL_SCHEMA or bigquery.loader.settings.dataset != BACKFILL_DATASET:
+        sys.exit(f"Refusing to delete: reset-backfill only works on schema {BACKFILL_SCHEMA!r} and "
+                 f"dataset {BACKFILL_DATASET!r}")
+
+    conn = postgres.connect()
+    try:
+        with conn, conn.cursor() as cur:
+            cur.execute(f"DROP SCHEMA IF EXISTS {BACKFILL_SCHEMA} CASCADE")
+            cur.execute(f"CREATE SCHEMA {BACKFILL_SCHEMA}")
+    finally:
+        conn.close()
+    bigquery.query("\n".join(f"DROP TABLE IF EXISTS {table};" for table in TABLES))
+    log.info("emptied Postgres schema %s and BigQuery dataset %s", BACKFILL_SCHEMA, BACKFILL_DATASET)
+
+
+# ---------------------------------------------------------------------------
 # reconcile
 # ---------------------------------------------------------------------------
 
-def reconcile() -> None:
-    """Event tables: same count and fingerprint. dbt marts: same keys and values."""
+def reconcile(facts_only: bool = False) -> None:
+    """Event tables: same count and fingerprint. dbt marts: same keys and values.
+
+    facts_only is for a backfill, which does not build marts.
+    """
     import reconcile_marts
     from psycopg2.extras import RealDictCursor
 
@@ -122,6 +157,12 @@ def reconcile() -> None:
         print(f"fact_events {name:9} rows={count} sha256={digest}")
     if facts["postgres"] != facts["bigquery"]:
         failed.append("fact_events")
+
+    if facts_only:
+        if failed:
+            sys.exit(f"The two sinks differ: {', '.join(failed)}")
+        print("RESULT: both sinks hold the same event data")
+        return
 
     project = bigquery.loader.settings.project
     conn = postgres.connect()
@@ -150,11 +191,15 @@ def main() -> None:
     sub = parser.add_subparsers(dest="step", required=True)
     sub.add_parser("bucket")
     sub.add_parser("publish").add_argument("--key", required=True)
-    sub.add_parser("reconcile")
+    sub.add_parser("reconcile").add_argument("--facts-only", action="store_true")
+    sub.add_parser("reset-backfill")
     args = parser.parse_args()
 
     if args.step == "reconcile":
-        reconcile()
+        reconcile(args.facts_only)
+        return
+    if args.step == "reset-backfill":
+        reset_backfill()
         return
     result = bucket() if args.step == "bucket" else publish(args.key)
     sys.stderr.flush()

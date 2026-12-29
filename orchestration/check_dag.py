@@ -19,7 +19,8 @@ def upstream(task_id: str) -> set:
 
 
 assert set(dag.task_ids) == {"extract", "transform", "bucket", "publish", "load.consume", "load.wait_caught_up",
-                             "load.dbt", "reconcile", "alert_on_rejects"}, dag.task_ids
+                             "load.dbt", "reconcile", "alert_on_rejects",
+                             "choose_path", "reset_backfill"}, dag.task_ids
 assert type(dag.timetable).__name__ == "NullTimetable", "the DAG must be manual only"
 assert upstream("transform") == {"extract"} and upstream("bucket") == {"transform"}
 assert "bucket" in upstream("publish")
@@ -29,8 +30,15 @@ assert upstream("load.dbt") == {"load.wait_caught_up"}
 assert upstream("reconcile") == {"load.dbt"}
 assert upstream("alert_on_rejects") == {"reconcile"}
 
+# Acceptance criterion 5: a backfill goes round extract, transform and bucket.
+assert upstream("extract") == {"choose_path"} and upstream("reset_backfill") == {"choose_path"}
+assert upstream("publish") == {"bucket", "reset_backfill"}
+assert dag.get_task("publish").trigger_rule == "none_failed_min_one_success"
+assert dag.get_task("reconcile").trigger_rule == "none_failed"
+assert dag.params["snapshot"] == "", "a run with no settings must be a normal run"
+
 # Acceptance criteria 3 and 4: retries only where safe, backoff between them, an alert on every task.
-EXPECTED = {"extract": 2, "transform": 0, "bucket": 2, "publish": 0, "load.consume": 2,
+EXPECTED = {"choose_path": 0, "reset_backfill": 1, "extract": 2, "transform": 0, "bucket": 2, "publish": 0, "load.consume": 2,
             "load.wait_caught_up": 0, "load.dbt": 1, "reconcile": 1, "alert_on_rejects": 0}
 for task_id, retries in EXPECTED.items():
     found = dag.get_task(task_id)
@@ -43,4 +51,4 @@ group = dag.task_group_dict["load"]
 assert type(group).__name__ == "MappedTaskGroup", type(group).__name__
 sinks = group._expand_input.value["sink"]
 assert list(sinks) == ["postgres", "bigquery"], sinks
-print("DAG OK: 9 tasks, 'load' mapped over postgres and bigquery, manual only, retries and alerts as planned")
+print("DAG OK: 11 tasks, 'load' mapped over postgres and bigquery, manual only, retries, alerts and backfill path as planned")
