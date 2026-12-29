@@ -108,6 +108,8 @@ services:
       # Folders on this computer, each holding one Google sign-in file named adc.json.
       MTSN_LOADER_ADC_DIR: ${MTSN_LOADER_ADC_DIR:?run orchestration/setup_env.py}
       MTSN_DBT_ADC_DIR: ${MTSN_DBT_ADC_DIR:?run orchestration/setup_env.py}
+      # Secret. Empty means no alert is sent. A value set in your shell wins over .env.airflow.
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
     volumes:
       - ./dags:/opt/airflow/dags:ro
       - airflow-logs:/opt/airflow/logs
@@ -121,6 +123,10 @@ services:
   airflow-dag-processor:
     <<: *airflow
     command: dag-processor
+    # If a task's process is killed, Airflow runs the failure alert from here.
+    environment:
+      <<: *airflow-env
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
 
 networks:
   kafka:

@@ -2,7 +2,10 @@
 
     extract -> transform -> bucket -> publish
         -> for each sink: consume -> wait_caught_up -> dbt
-        -> reconcile
+        -> reconcile -> alert_on_rejects
+
+Retries are given only to steps that are safe to run twice. A task that still fails sends one
+Discord message (alerts.py).
 
 Sinks: the local Postgres and BigQuery (star_kafka). Nothing here can reach Supabase.
 Manual only: GitHub Actions owns the weekly schedule.
@@ -16,8 +19,10 @@ import os
 from datetime import timedelta
 from urllib.parse import quote
 
+from alerts import REJECT_TASK, on_failure, rejected_counts
 from airflow.providers.docker.operators.docker import DockerOperator
 from airflow.sdk import DAG, PokeReturnValue, task, task_group
+from airflow.sdk.exceptions import AirflowFailException
 from docker.types import Mount
 
 TASK_IMAGE = "mtsn-tasks:local"
@@ -28,6 +33,27 @@ KAFKA = {
     "KAFKA_BOOTSTRAP": "redpanda:9092",
     "KAFKA_TOPIC": "events_airflow",
     "KAFKA_REJECTED_TOPIC": "events_airflow.rejected",
+}
+
+
+# Why each number: a retry is only safe if running the task twice does no harm.
+RETRIES = {
+    "extract": 2,            # safe; network errors often pass
+    "transform": 0,          # safe, but bad input fails the same way every time
+    "bucket": 2,             # safe: identical data is accepted, different data is never replaced
+    "publish": 0,            # NOT safe: every message would be added again
+    "consume": 2,            # safe: rows are updated by event_id
+    "wait_caught_up": 0,     # it already waits
+    "dbt": 1,                # safe: tables are rebuilt
+    "reconcile": 1,          # read-only
+    REJECT_TASK: 0,          # a repeat would send a second message
+}
+# Waits between attempts: about 30 seconds, then about 60, never more than 5 minutes.
+DEFAULT_ARGS = {
+    "retry_delay": timedelta(seconds=30),
+    "retry_exponential_backoff": 2.0,
+    "max_retry_delay": timedelta(minutes=5),
+    "on_failure_callback": on_failure,
 }
 
 
@@ -78,7 +104,7 @@ def data_mount(layer: str) -> Mount:
 def container(**extra) -> dict:
     """What every DockerOperator here shares."""
     return {"image": TASK_IMAGE, "network_mode": NETWORK, "mount_tmp_dir": False, "auto_remove": "force",
-            "execution_timeout": timedelta(minutes=10), "retries": 0, **extra}
+            "execution_timeout": timedelta(minutes=10), **extra}
 
 
 class SinkOperator(DockerOperator):
@@ -123,6 +149,7 @@ with DAG(
     catchup=False,
     max_active_runs=1,
     tags=["learning"],
+    default_args=DEFAULT_ARGS,
 ):
     # Local dates in file names should match Memphis, not UTC.
     clock = {"TZ": "America/Chicago"}
@@ -134,11 +161,13 @@ with DAG(
         private_environment=from_env("CONTENTFUL_SPACE_ID", "CONTENTFUL_ACCESS_TOKEN",
                                      "CONTENTFUL_ENVIRONMENT", "CONTENTFUL_CONTENT_TYPE"),
         mounts=[data_mount("raw")],
+        retries=RETRIES["extract"],
         **container(),
     )
     # extract and transform get no snapshot settings on purpose: the bucket task is the one writer.
     transform = DockerOperator(
         task_id="transform",
+        retries=RETRIES["transform"],
         command=["python", "transform.py"],
         environment=clock,
         mounts=[data_mount("raw"), data_mount("clean")],
@@ -146,6 +175,7 @@ with DAG(
     )
     bucket = DockerOperator(
         task_id="bucket",
+        retries=RETRIES["bucket"],
         command=["python", "orchestration/steps.py", "bucket"],
         environment=clock,
         private_environment=snapshot_env(),
@@ -154,13 +184,14 @@ with DAG(
     )
     publish = DockerOperator(
         task_id="publish",
+        retries=RETRIES["publish"],
         command=["python", "orchestration/steps.py", "publish", "--key", "{{ ti.xcom_pull(task_ids='bucket') }}"],
         environment={**clock, **KAFKA},
         private_environment=snapshot_env(),
         **container(),
     )
 
-    @task.sensor(poke_interval=15, timeout=300, mode="reschedule", retries=0,
+    @task.sensor(poke_interval=15, timeout=300, mode="reschedule", retries=RETRIES["wait_caught_up"],
                  map_index_template="{{ task.op_kwargs['sink'] }}")
     def wait_caught_up(sink: str, published: str) -> PokeReturnValue:
         """Done when this sink's consumer group has passed everything publish sent.
@@ -203,13 +234,16 @@ with DAG(
     @task_group(group_id="load")
     def load_sink(sink: str):
         consume = SinkOperator(task_id="consume", sink=sink, step="consume", environment=clock,
+                               retries=RETRIES["consume"],
                                map_index_template="{{ task.sink }}", **container())
         dbt = SinkOperator(task_id="dbt", sink=sink, step="dbt", environment=clock, working_dir="/app/dbt",
+                           retries=RETRIES["dbt"],
                            map_index_template="{{ task.sink }}", **container())
         consume >> wait_caught_up(sink=sink, published=publish.output) >> dbt
 
     reconcile = DockerOperator(
         task_id="reconcile",
+        retries=RETRIES["reconcile"],
         command=["python", "orchestration/steps.py", "reconcile"],
         environment=clock,
         # Only reads. The dbt sign-in can read star_kafka and analytics_kafka, so one file is enough.
@@ -218,4 +252,12 @@ with DAG(
         **container(),
     )
 
-    extract >> transform >> bucket >> publish >> load_sink.expand(sink=SINKS) >> reconcile
+    @task(task_id=REJECT_TASK, retries=RETRIES[REJECT_TASK])
+    def alert_on_rejects(ti=None):
+        """Everything else has finished by now. Fail, so that an alert is sent, if a row was rejected."""
+        rejected = rejected_counts(ti.xcom_pull(task_ids="load.wait_caught_up", map_indexes=[0, 1]))
+        if rejected:
+            raise AirflowFailException(f"rows were rejected: {rejected}")
+        print("no rows were rejected")
+
+    extract >> transform >> bucket >> publish >> load_sink.expand(sink=SINKS) >> reconcile >> alert_on_rejects()
