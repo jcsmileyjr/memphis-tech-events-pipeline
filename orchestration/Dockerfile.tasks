@@ -1,0 +1,53 @@
+# syntax=docker/dockerfile:1
+#
+# Image that Airflow tasks run (Ticket B3). It is the pipeline image plus Kafka, BigQuery,
+# dbt and the run summary scripts. The root Dockerfile, its .dockerignore and the CI checks
+# are not changed by this file.
+#
+# Build from the project root, after building the pipeline image:
+#   docker build -t pipeline:runtime .
+#   docker build -f orchestration/Dockerfile.tasks -t mtsn-tasks:local .
+#
+# The files sent to this build are listed in Dockerfile.tasks.dockerignore (next to this file).
+# SECRETS: none are baked in. They are passed when a container runs.
+
+ARG BASE_IMAGE=pipeline:runtime
+FROM ${BASE_IMAGE}
+
+# Installing needs root; the container goes back to appuser at the end.
+USER root
+
+# requirements.txt is listed again so pip keeps the pipeline's pinned versions while adding these.
+COPY requirements.txt requirements-kafka.txt requirements-bigquery.txt ./
+RUN pip install -r requirements.txt -r requirements-kafka.txt -r requirements-bigquery.txt
+
+# dbt gets its own virtual environment, so its many dependencies cannot change the pipeline's.
+COPY requirements-dbt.txt requirements-dbt-bigquery.txt ./
+RUN python -m venv /opt/dbt \
+    && /opt/dbt/bin/pip install -r requirements-dbt.txt -r requirements-dbt-bigquery.txt
+
+COPY bq_load.py ./
+COPY sql/bigquery/ sql/bigquery/
+COPY kafka_transport/ kafka_transport/
+COPY scripts/run_summary.py scripts/dbt_summary.py scripts/reconcile_marts.py scripts/
+COPY dbt/dbt_project.yml dbt/
+COPY dbt/macros/ dbt/macros/
+COPY dbt/models/ dbt/models/
+COPY dbt/tests/ dbt/tests/
+# This profiles.yml has local Postgres and BigQuery only. dbt/profiles.yml (which has the
+# Supabase target) is deliberately not copied.
+COPY orchestration/profiles.yml orchestration/
+
+# /app is read-only for appuser, so dbt writes its output and logs under /tmp.
+# PATH: /opt/dbt/bin goes LAST, so "python" and "pip" still mean the pipeline's own.
+ENV DBT_PROFILES_DIR=/app/orchestration \
+    DBT_TARGET_PATH=/tmp/dbt/target \
+    DBT_LOG_PATH=/tmp/dbt/logs \
+    DBT_SEND_ANONYMOUS_USAGE_STATS=false \
+    PATH=$PATH:/opt/dbt/bin
+
+USER appuser
+
+# No default work: every Airflow task states its own command. This overrides the base image's
+# default (extract, transform, load), which must never run by accident here.
+CMD ["python", "-c", "print('mtsn-tasks: give a command to run')"]
