@@ -42,6 +42,7 @@ CHECKS = [
     ("run_summary.py runs", "python scripts/run_summary.py --help", "/app"),
     ("dbt_summary.py runs", "python scripts/dbt_summary.py --help", "/app"),
     ("reconcile_marts.py runs", "python scripts/reconcile_marts.py --help", "/app"),
+    ("steps.py runs", "python orchestration/steps.py --help", "/app"),
     ("dbt is installed", "dbt --version", "/app"),
     ("dbt reads the project for local Postgres", "dbt parse --target local", "/app/dbt"),
     ("dbt reads the project for BigQuery", "DBT_SOURCE_SCHEMA=star_kafka dbt parse --target bigquery", "/app/dbt"),

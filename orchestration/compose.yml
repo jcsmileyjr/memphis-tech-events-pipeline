@@ -2,7 +2,10 @@
 # LocalExecutor, so no Redis, worker or triggerer. Not for production.
 # Nothing in the Friday GitHub Actions run uses this file.
 #
-# Run from the project root (first: python orchestration/setup_env.py):
+# Run from the project root (first: python orchestration/setup_env.py, then start Redpanda and the
+# snapshot server):
+#   docker compose -f kafka_transport/docker-compose.yml up -d
+#   docker compose up -d
 #   docker compose --env-file .env.airflow -f orchestration/compose.yml up -d --build     start
 #   docker compose --env-file .env.airflow -f orchestration/compose.yml down              stop
 #   docker compose --env-file .env.airflow -f orchestration/compose.yml down -v           stop AND erase history
@@ -92,6 +95,19 @@ services:
       LOCAL_PG_PASSWORD: ${LOCAL_PG_PASSWORD:?run orchestration/setup_env.py}
       LOCAL_PG_PORT: ${LOCAL_PG_PORT:?run orchestration/setup_env.py}
       LOCAL_PG_DBNAME: ${LOCAL_PG_DBNAME:?run orchestration/setup_env.py}
+      CONTENTFUL_SPACE_ID: ${CONTENTFUL_SPACE_ID:?run orchestration/setup_env.py}
+      CONTENTFUL_ACCESS_TOKEN: ${CONTENTFUL_ACCESS_TOKEN:?run orchestration/setup_env.py}
+      CONTENTFUL_ENVIRONMENT: ${CONTENTFUL_ENVIRONMENT:-}
+      CONTENTFUL_CONTENT_TYPE: ${CONTENTFUL_CONTENT_TYPE:-}
+      SNAPSHOT_S3_BUCKET: ${SNAPSHOT_S3_BUCKET:?run orchestration/setup_env.py}
+      SNAPSHOT_S3_ACCESS_KEY_ID: ${SNAPSHOT_S3_ACCESS_KEY_ID:?run orchestration/setup_env.py}
+      SNAPSHOT_S3_SECRET_ACCESS_KEY: ${SNAPSHOT_S3_SECRET_ACCESS_KEY:?run orchestration/setup_env.py}
+      SNAPSHOT_S3_REGION: ${SNAPSHOT_S3_REGION:-}
+      BQ_PROJECT: ${BQ_PROJECT:?run orchestration/setup_env.py}
+      BQ_LOCATION: ${BQ_LOCATION:-US}
+      # Folders on this computer, each holding one Google sign-in file named adc.json.
+      MTSN_LOADER_ADC_DIR: ${MTSN_LOADER_ADC_DIR:?run orchestration/setup_env.py}
+      MTSN_DBT_ADC_DIR: ${MTSN_DBT_ADC_DIR:?run orchestration/setup_env.py}
     volumes:
       - ./dags:/opt/airflow/dags:ro
       - airflow-logs:/opt/airflow/logs
@@ -99,10 +115,18 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
     group_add:
       - "0"   # the socket belongs to group 0 on Docker Desktop
+    # "kafka" so the consumer sensor, which runs here, can reach Redpanda.
+    networks: [default, kafka]
 
   airflow-dag-processor:
     <<: *airflow
     command: dag-processor
+
+networks:
+  kafka:
+    # Made by kafka_transport/docker-compose.yml: start Redpanda before Airflow.
+    name: mtsn-kafka_default
+    external: true
 
 volumes:
   airflow-db:
