@@ -54,7 +54,8 @@ def send(url: str, text: str, attempts: int = 3, pause: float = 2.0) -> bool:
             request = urllib.request.Request(url, data=body, headers={
                 "Content-Type": "application/json", "User-Agent": "mtsn-airflow-alert/1.0"})
             with urllib.request.urlopen(request, timeout=10):
-                log.info("Alert sent")
+                # The text is safe to log (no secrets, by construction); it records what was said.
+                log.info("Alert sent:\n%s", text)
                 return True
         except urllib.error.HTTPError as exc:
             problem = f"HTTP {exc.code}"

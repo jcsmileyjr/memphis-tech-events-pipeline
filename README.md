@@ -265,6 +265,8 @@ Two GitHub Actions workflows live in `.github/workflows/`:
 
 The pipeline reads three repository secrets: `CONTENTFUL_SPACE_ID`, `CONTENTFUL_ACCESS_TOKEN`, and `DATABASE_URL` (the Supabase session pooler string). It also reads `CONTENTFUL_CONTENT_TYPE` and `CONTENTFUL_ENVIRONMENT` as repository variables. The `dbt` job reads three more, `DBT_SUPABASE_HOST`, `DBT_SUPABASE_USER` (`dbt_runner.<project-ref>`) and `DBT_SUPABASE_PASSWORD`, all from the session pooler.
 
+Airflow: orchestrated locally with a documented failure drill.
+
 ## Docker
 
 The `Dockerfile` builds an image of the pipeline only (`extract.py`, `transform.py`, `load.py`). The API and dashboard are not in it. It is multi-stage:

@@ -52,6 +52,7 @@ def test_message_names_the_task_and_sink_and_leaks_nothing(webhook, monkeypatch,
     assert "Task: load.consume (bigquery)" in message and "Attempts: 3" in message
     for secret in ("hunter2", "a@b.com", SECRET):
         assert secret not in message
+    assert message in caplog.text   # the log records exactly what was posted
     assert SECRET not in caplog.text and "hunter2" not in caplog.text
 
 

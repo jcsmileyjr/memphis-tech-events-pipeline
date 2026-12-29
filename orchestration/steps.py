@@ -186,7 +186,9 @@ def reconcile(facts_only: bool = False) -> None:
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    # stdout, not the default stderr: Docker can deliver the two streams out of order, and then a
+    # log line, not the result, would be the last line.
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", stream=sys.stdout)
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="step", required=True)
     sub.add_parser("bucket")
@@ -202,7 +204,6 @@ def main() -> None:
         reset_backfill()
         return
     result = bucket() if args.step == "bucket" else publish(args.key)
-    sys.stderr.flush()
     print(result, flush=True)  # must stay the last line: Airflow reads it
 
 

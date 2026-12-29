@@ -5,6 +5,10 @@
 The bucket is mocked (moto). Nothing real is read or written.
 """
 
+import subprocess
+import sys
+from pathlib import Path
+
 import boto3
 import pytest
 from moto import mock_aws
@@ -71,3 +75,16 @@ def test_the_switch_allows_nothing_else(monkeypatch, url):
     monkeypatch.setenv("KAFKA_PG_IN_DOCKER", "1")
     with pytest.raises(SettingsError):
         check_local_postgres(url)
+
+
+@pytest.mark.parametrize("step", ["bucket", "publish --key x"])
+def test_the_result_and_the_logs_share_one_stream_and_the_result_is_last(step):
+    """Airflow reads the last line. With two streams, Docker may put a log line after it."""
+    code = ("import sys, logging; from orchestration import steps\n"
+            "def fake(*a): logging.getLogger('steps').info('a log line'); return 'THE-RESULT'\n"
+            "steps.bucket = steps.publish = fake\n"
+            f"sys.argv = ['steps.py', *{step.split()!r}]; steps.main()")
+    done = subprocess.run([sys.executable, "-c", code], cwd=Path(__file__).resolve().parents[2],
+                          capture_output=True, text=True, check=True)
+    assert done.stderr == ""
+    assert done.stdout.splitlines()[-1] == "THE-RESULT" and "a log line" in done.stdout
