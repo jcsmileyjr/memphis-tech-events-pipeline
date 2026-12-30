@@ -1,0 +1,7 @@
+# Airflow itself (Ticket B3). The official image plus the Kafka library, which the consumer
+# sensor will use. Pipeline code does NOT go here: tasks run the separate mtsn-tasks image.
+# The version is pinned by digest, like the other images in this project.
+FROM apache/airflow:3.4.1-python3.13@sha256:027275fd9c9e4a646b4a91e1b2a0cf4cf3bf04b3c6a7f22e7894f1d04ede55f7
+
+# apache-airflow is named again so pip cannot silently change the Airflow version.
+RUN pip install --no-cache-dir "apache-airflow==${AIRFLOW_VERSION}" confluent-kafka==2.16.2

@@ -1,0 +1,29 @@
+# dbt connections for Airflow tasks only (Ticket B3). Copied into the task image.
+# There is deliberately NO Supabase target here: Airflow must not be able to write to Supabase.
+# The profile name matches dbt/dbt_project.yml. Every secret comes from the environment.
+memphis_events:
+  target: local
+  outputs:
+    local:
+      type: postgres
+      # The Postgres on this computer, as seen from inside a container.
+      host: "host.docker.internal"
+      port: "{{ env_var('DBT_LOCAL_PORT', '5432') | as_number }}"
+      user: "{{ env_var('DBT_LOCAL_USER', 'postgres') }}"
+      password: "{{ env_var('DBT_LOCAL_PASSWORD') }}"
+      dbname: "{{ env_var('DBT_LOCAL_DBNAME', 'memphis_kafka') }}"
+      schema: "analytics"
+      connect_timeout: 5
+      threads: 2
+    bigquery:
+      type: bigquery
+      method: oauth
+      project: "{{ env_var('BQ_PROJECT') }}"
+      # Not "analytics": that holds the marts built from B1's star dataset.
+      dataset: "analytics_kafka"
+      location: "{{ env_var('BQ_LOCATION', 'US') }}"
+      # No impersonate_service_account: the mounted sign-in file already is the dbt service account.
+      maximum_bytes_billed: 134217728
+      job_execution_timeout_seconds: 300
+      job_retries: 1
+      threads: 2

@@ -15,6 +15,9 @@ ROOT = Path(__file__).resolve().parent.parent
 GROUPS_FILE = ROOT / "data" / "reference" / "groups.json"
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+# This computer, as seen from inside a Docker container (Ticket B3, Airflow tasks). Accepted only
+# when KAFKA_PG_IN_DOCKER=1.
+DOCKER_HOST_NAME = "host.docker.internal"
 DATASET_PREFIX = "star_kafka"
 SCHEMA_VERSION = "1"
 
@@ -59,7 +62,8 @@ def check_local_postgres(url: str, name: str = "KAFKA_PG_URL") -> str:
     query = parse_qs(parsed.query)
     for key in ("host", "hostaddr"):  # libpq lets these override the host in the URL
         hosts.update(query.get(key, []))
-    if "supabase" in url.lower() or any(h.lower() not in LOCAL_HOSTS for h in hosts):
+    allowed = LOCAL_HOSTS | ({DOCKER_HOST_NAME} if os.getenv("KAFKA_PG_IN_DOCKER") == "1" else set())
+    if "supabase" in url.lower() or any(h.lower() not in allowed for h in hosts):
         raise SettingsError(f"{name} must point at localhost. This experiment never writes anywhere else.")
     return url
 

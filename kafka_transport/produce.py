@@ -2,6 +2,7 @@
 
     python -m kafka_transport.produce              # newest data/clean/events_clean_*.json
     python -m kafka_transport.produce --file PATH
+    python -m kafka_transport.produce --snapshot 2026-12-12   # clean/<key> from the snapshot bucket
 
 Every row is sent, good or bad. The consumers decide, so bad rows reach the dead-letter topic.
 """
@@ -15,6 +16,7 @@ from typing import Optional
 from confluent_kafka import Producer
 
 import load
+import snapshots
 from kafka_transport.settings import ROOT, SCHEMA_VERSION, Settings, load_settings
 
 
@@ -42,19 +44,38 @@ def send(settings: Settings, messages: list[tuple[Optional[bytes], bytes]]) -> N
         raise RuntimeError(f"{unsent + len(failures)} message(s) were not confirmed: {failures[:1]}")
 
 
+def snapshot_rows(key: str) -> list:
+    """The rows of clean/<key> in the snapshot bucket, checksums verified."""
+    files = snapshots.read_snapshot("clean", key)
+    name = snapshots.clean_filename(key)
+    if name not in files:
+        raise snapshots.SnapshotError(f"Snapshot clean/{key} does not contain {name}")
+    return json.loads(files[name].decode("utf-8"))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--file", type=Path, help="clean JSON file (default: newest in data/clean)")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--file", type=Path, help="clean JSON file (default: newest in data/clean)")
+    source.add_argument("--snapshot", metavar="KEY", help="clean data of this snapshot, from the bucket")
     args = parser.parse_args()
 
-    path = args.file or ROOT / load.latest_clean_file()
-    rows = json.loads(path.read_text(encoding="utf-8"))
+    if args.snapshot:
+        try:
+            rows = snapshot_rows(args.snapshot)
+        except snapshots.SnapshotError as exc:
+            sys.exit(str(exc))
+        name = f"snapshot clean/{args.snapshot}"
+    else:
+        path = args.file or ROOT / load.latest_clean_file()
+        rows = json.loads(path.read_text(encoding="utf-8"))
+        name = path.name
     if not isinstance(rows, list) or not rows:
-        sys.exit(f"{path} is empty or not a JSON array")
+        sys.exit(f"{name} is empty or not a JSON array")
 
     settings = load_settings()
     send(settings, [to_message(row) for row in rows])
-    print(f"sent {len(rows)} message(s) from {path.name} to {settings.topic}")
+    print(f"sent {len(rows)} message(s) from {name} to {settings.topic}")
 
 
 if __name__ == "__main__":

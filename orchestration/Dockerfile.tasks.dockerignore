@@ -1,0 +1,32 @@
+# Used only for Dockerfile.tasks (Docker picks "<Dockerfile name>.dockerignore" over the root one).
+# An allow list: exclude everything, then let in exactly what the image copies.
+*
+
+!requirements.txt
+!requirements-kafka.txt
+!requirements-bigquery.txt
+!requirements-dbt.txt
+!requirements-dbt-bigquery.txt
+!bq_load.py
+!sql/bigquery
+!kafka_transport
+!scripts/run_summary.py
+!scripts/dbt_summary.py
+!scripts/reconcile_marts.py
+!dbt/dbt_project.yml
+!dbt/macros
+!dbt/models
+!dbt/tests
+!orchestration/profiles.yml
+!orchestration/steps.py
+
+# Excluded again, in case one appears inside an allowed folder.
+kafka_transport/tests
+kafka_transport/docker-compose.yml
+**/__pycache__
+**/*.pyc
+**/.env
+**/.env.*
+**/*-key.json
+**/*service-account*.json
+**/application_default_credentials.json
