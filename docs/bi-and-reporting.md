@@ -98,7 +98,8 @@ Dashboard "Memphis Tech Events", with auto-refresh off:
 | Metabase Adaptive cache, field scanning "never", no auto-refresh | Only reduces use |
 | Stopping Metabase when not in use | Stops its queries |
 
-The quota and the Metabase settings are set by hand in their web pages; no code here checks them. The views
+The quota and the Metabase settings are set by hand in their web pages; no code here checks them. The quota
+and the Adaptive cache policy were confirmed as set on 2026-12-31. The views
 (`mart_ai_events_per_month`, `mart_trending_groups`) run their query again whenever no cached answer is used.
 
 ## Reconciliation results
