@@ -21,7 +21,9 @@ def upstream(task_id: str) -> set:
 assert set(dag.task_ids) == {"extract", "transform", "bucket", "publish", "load.consume", "load.wait_caught_up",
                              "load.dbt", "reconcile", "alert_on_rejects",
                              "choose_path", "reset_backfill", "weekly_report"}, dag.task_ids
-assert type(dag.timetable).__name__ == "NullTimetable", "the DAG must be manual only"
+assert type(dag.timetable).__name__ == "CronTriggerTimetable", dag.timetable
+assert dag.timetable.summary == "0 10 * * 1", dag.timetable.summary
+assert not dag.catchup, "missed weeks must not all run at once"
 assert upstream("transform") == {"extract"} and upstream("bucket") == {"transform"}
 assert "bucket" in upstream("publish")
 assert "publish" in upstream("load.consume")
@@ -53,4 +55,4 @@ group = dag.task_group_dict["load"]
 assert type(group).__name__ == "MappedTaskGroup", type(group).__name__
 sinks = group._expand_input.value["sink"]
 assert list(sinks) == ["postgres", "bigquery"], sinks
-print("DAG OK: 12 tasks, 'load' mapped over postgres and bigquery, manual only, retries, alerts and backfill path as planned")
+print("DAG OK: 12 tasks, 'load' mapped over postgres and bigquery, Mondays 10:00, retries, alerts and backfill path as planned")

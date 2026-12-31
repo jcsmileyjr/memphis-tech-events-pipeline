@@ -12,7 +12,9 @@ weekly_report are skipped, reset_backfill empties a separate copy, and the snaps
 (targets.py). The live tables are not touched.
 
 Sinks: the local Postgres and BigQuery (star_kafka). Nothing here can reach Supabase.
-Manual only: GitHub Actions owns the weekly schedule.
+Schedule: Mondays at 10:00 AM Memphis time, when this computer and Airflow are running. If
+Airflow is started late, the newest missed run starts then; older missed runs are skipped.
+GitHub Actions still owns the production (Supabase) run; nothing here writes there.
 
 Settings come from the scheduler's environment (orchestration/compose.yml). The DAG processor
 does not have the secrets and does not need them, so every read below allows a missing value.
@@ -27,6 +29,7 @@ from alerts import REJECT_TASK, on_failure, rejected_counts
 from airflow.providers.docker.operators.docker import DockerOperator
 from airflow.sdk import DAG, Param, PokeReturnValue, task, task_group
 from airflow.sdk.exceptions import AirflowFailException, AirflowSkipException
+from airflow.timetables.trigger import CronTriggerTimetable
 from docker.types import Mount
 from targets import targets
 
@@ -35,6 +38,8 @@ NETWORK = "mtsn-kafka_default"       # Redpanda's network
 SINKS = ["postgres", "bigquery"]
 ADC_PATH = "/gcp/adc.json"           # the Google sign-in file, inside a container
 BOOTSTRAP = "redpanda:9092"
+# Mondays at 10:00 in Memphis, daylight saving included. orchestration/reminder.py posts at 9:00.
+SCHEDULE = CronTriggerTimetable("0 10 * * 1", timezone="America/Chicago")
 # The same choice written as templates, for the settings Airflow fills in when a task starts.
 KAFKA = {
     "KAFKA_BOOTSTRAP": BOOTSTRAP,
@@ -202,7 +207,7 @@ class BothSinksOperator(DockerOperator):
 with DAG(
     dag_id="memphis_events",
     description="Learning-path orchestration on this computer. Never touches Supabase.",
-    schedule=None,
+    schedule=SCHEDULE,
     catchup=False,
     max_active_runs=1,
     tags=["learning"],
