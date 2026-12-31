@@ -103,6 +103,9 @@ services:
       SNAPSHOT_S3_ACCESS_KEY_ID: ${SNAPSHOT_S3_ACCESS_KEY_ID:?run orchestration/setup_env.py}
       SNAPSHOT_S3_SECRET_ACCESS_KEY: ${SNAPSHOT_S3_SECRET_ACCESS_KEY:?run orchestration/setup_env.py}
       SNAPSHOT_S3_REGION: ${SNAPSHOT_S3_REGION:-}
+      # The weekly report's own bucket login (Ticket B4). Without it only weekly_report fails.
+      REPORT_S3_ACCESS_KEY_ID: ${REPORT_S3_ACCESS_KEY_ID:-}
+      REPORT_S3_SECRET_ACCESS_KEY: ${REPORT_S3_SECRET_ACCESS_KEY:-}
       BQ_PROJECT: ${BQ_PROJECT:?run orchestration/setup_env.py}
       BQ_LOCATION: ${BQ_LOCATION:-US}
       # Folders on this computer, each holding one Google sign-in file named adc.json.

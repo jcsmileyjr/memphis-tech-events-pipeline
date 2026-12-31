@@ -2,13 +2,13 @@
 
     extract -> transform -> bucket -> publish
         -> for each sink: consume -> wait_caught_up -> dbt
-        -> reconcile -> alert_on_rejects
+        -> reconcile -> alert_on_rejects and weekly_report
 
 Retries are given only to steps that are safe to run twice. A task that still fails sends one
 Discord message (alerts.py).
 
-Backfill: start it with {"snapshot": "2026-12-12"}. extract, transform, bucket and dbt are
-skipped, reset_backfill empties a separate copy, and the snapshot is loaded into that copy
+Backfill: start it with {"snapshot": "2026-12-12"}. extract, transform, bucket, dbt and
+weekly_report are skipped, reset_backfill empties a separate copy, and the snapshot is loaded into that copy
 (targets.py). The live tables are not touched.
 
 Sinks: the local Postgres and BigQuery (star_kafka). Nothing here can reach Supabase.
@@ -55,6 +55,7 @@ RETRIES = {
     "wait_caught_up": 0,     # it already waits
     "dbt": 1,                # safe: tables are rebuilt
     "reconcile": 1,          # read-only
+    "weekly_report": 1,      # safe: the same week replaces the same file
     REJECT_TASK: 0,          # a repeat would send a second message
 }
 # Waits between attempts: about 30 seconds, then about 60, never more than 5 minutes.
@@ -99,6 +100,14 @@ def kafka_env(snapshot: str, run_id: str) -> dict[str, str]:
 def bigquery_env(dataset: str) -> dict[str, str]:
     return {"KAFKA_BQ_DATASET": dataset, "GOOGLE_APPLICATION_CREDENTIALS": ADC_PATH,
             **from_env("BQ_PROJECT", "BQ_LOCATION")}
+
+
+def report_env() -> dict[str, str]:
+    """The report's own bucket login. It never gets the snapshot login."""
+    return {
+        "REPORT_S3_ENDPOINT_URL": "http://host.docker.internal:9000",
+        **from_env("REPORT_S3_ACCESS_KEY_ID", "REPORT_S3_SECRET_ACCESS_KEY", "REPORT_S3_BUCKET"),
+    }
 
 
 def adc_mount(variable: str) -> Mount:
@@ -159,6 +168,18 @@ class SinkOperator(DockerOperator):
             else:
                 self._private_environment = {**bigquery_env(where.bq_dataset), "DBT_SOURCE_SCHEMA": where.bq_dataset}
                 self.mounts = [adc_mount("MTSN_DBT_ADC_DIR")]
+        return super().execute(context)
+
+
+class ReportOperator(DockerOperator):
+    """The weekly summary. A backfill loads old data into a copy, so it publishes no report."""
+
+    def execute(self, context):
+        if context["params"]["snapshot"]:
+            raise AirflowSkipException("a backfill does not write a report")
+        # The dbt sign-in reads analytics_kafka.
+        self._private_environment = {**bigquery_env("star_kafka"), **report_env()}
+        self.mounts = [adc_mount("MTSN_DBT_ADC_DIR")]
         return super().execute(context)
 
 
@@ -306,6 +327,15 @@ with DAG(
         **container(),
     )
 
+    weekly_report = ReportOperator(
+        task_id="weekly_report",
+        retries=RETRIES["weekly_report"],
+        # run_after stays the same when a run is cleared and run again, so the week does too.
+        command=["python", "orchestration/weekly_report.py", "--as-of", "{{ dag_run.run_after.isoformat() }}"],
+        environment=clock,
+        **container(),
+    )
+
     @task(task_id=REJECT_TASK, retries=RETRIES[REJECT_TASK])
     def alert_on_rejects(ti=None):
         """Everything else has finished by now. Fail, so that an alert is sent, if a row was rejected."""
@@ -317,4 +347,4 @@ with DAG(
     choose_path() >> [extract, reset_backfill]
     extract >> transform >> bucket >> publish
     reset_backfill >> publish
-    publish >> load_sink.expand(sink=SINKS) >> reconcile >> alert_on_rejects()
+    publish >> load_sink.expand(sink=SINKS) >> reconcile >> [alert_on_rejects(), weekly_report]

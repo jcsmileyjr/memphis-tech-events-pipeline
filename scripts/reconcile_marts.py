@@ -58,6 +58,15 @@ SPECS: dict[str, dict[str, Any]] = {
         },
         "order_by": "month",
     },
+    "mart_event_listing": {
+        "key": ["event_id"],
+        "columns": {
+            "event_id": "str", "event_date": "date", "event_time": "time", "event_name": "str",
+            "event_type": "str", "event_category": "str", "group_name": "str",
+            "is_active": "bool", "is_ai": "bool",
+        },
+        "order_by": "event_id",
+    },
     "mart_trending_groups": {
         "key": ["group_name"],
         "columns": {"group_name": "str", "event_count": "int"},

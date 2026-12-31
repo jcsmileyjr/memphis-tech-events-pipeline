@@ -19,6 +19,7 @@
 !dbt/tests
 !orchestration/profiles.yml
 !orchestration/steps.py
+!orchestration/weekly_report.py
 
 # Excluded again, in case one appears inside an allowed folder.
 kafka_transport/tests
