@@ -1,0 +1,65 @@
+# Local Metabase (Ticket B4): charts over the BigQuery marts. This computer only.
+# Nothing in the Friday GitHub Actions run or the Airflow setup uses this file.
+#
+# Run from the project root (first, once: .\.venv\Scripts\python.exe bi/setup_env.py):
+#   docker compose --env-file .env.metabase -f bi/compose.yml up -d      start
+#   docker compose --env-file .env.metabase -f bi/compose.yml down       stop (charts are kept)
+#   docker compose --env-file .env.metabase -f bi/compose.yml down -v    stop AND erase every chart
+#
+# Do not run it at the same time as Airflow: Docker does not have the memory for both.
+# Public sharing stays off.
+
+name: mtsn-bi
+
+services:
+  # Metabase's own records: your login, questions, dashboards and the saved connection.
+  # NOT a database the pipeline loads. No port is published, so only Metabase can reach it.
+  db:
+    # postgres:17, pinned by digest (the same image Airflow uses for its records).
+    image: postgres@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+    environment:
+      POSTGRES_USER: metabase
+      POSTGRES_PASSWORD: ${METABASE_DB_PASSWORD:?run bi/setup_env.py}
+      POSTGRES_DB: metabase
+    volumes:
+      - metabase-db:/var/lib/postgresql/data
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "metabase"]
+      interval: 10s
+      retries: 5
+
+  metabase:
+    # Metabase v0.66.4 (open source), pinned by digest.
+    image: metabase/metabase@sha256:391b369d5deae3871893e5322dade8ec44d35e564beb0f7fd35ad11fa3590e65
+    environment:
+      MB_DB_TYPE: postgres
+      MB_DB_HOST: db
+      MB_DB_PORT: "5432"
+      MB_DB_DBNAME: metabase
+      MB_DB_USER: metabase
+      MB_DB_PASS: ${METABASE_DB_PASSWORD:?run bi/setup_env.py}
+      # Encrypts the saved connection, including the BigQuery key, inside the database above.
+      MB_ENCRYPTION_SECRET_KEY: ${METABASE_ENCRYPTION_KEY:?run bi/setup_env.py}
+      MB_ENABLE_PUBLIC_SHARING: "false"
+      MB_ANON_TRACKING_ENABLED: "false"
+      MB_LOAD_SAMPLE_CONTENT: "false"
+      JAVA_OPTS: -Xmx1g
+    ports:
+      - "127.0.0.1:3001:3000"   # 3000 is the Next.js dashboard
+    mem_limit: 2g
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:3000/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 180s
+
+# No "restart:" on purpose: Metabase starts only when you start it, so it cannot sit in the
+# background using memory and querying BigQuery.
+
+volumes:
+  metabase-db:

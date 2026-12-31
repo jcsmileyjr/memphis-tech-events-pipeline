@@ -1,0 +1,14 @@
+version: 2
+
+models:
+  - name: mart_event_listing
+    description: "One row per event with public fields and the AI flag. Read by the weekly report. Not built on Supabase."
+    columns:
+      - name: event_id
+        data_tests: [unique, not_null]
+      - name: event_date
+        data_tests: [not_null]
+      - name: event_name
+        data_tests: [not_null]
+      - name: is_ai
+        data_tests: [not_null]

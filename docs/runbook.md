@@ -10,6 +10,7 @@ Run every command in PowerShell **from the project folder**.
 ```
 choose_path -> extract -> transform -> bucket -> publish -> load (postgres, bigquery): consume -> wait_caught_up -> dbt
                                                          -> reconcile -> alert_on_rejects
+                                                                   -> weekly_report
 ```
 
 The two databases are the local Postgres (`memphis_kafka`) and BigQuery (`star_kafka`). Never Supabase.
@@ -81,7 +82,53 @@ Press **Trigger** on `memphis_events` in the web page, or:
 docker exec mtsn-airflow-airflow-scheduler-1 airflow dags trigger memphis_events
 ```
 
-Runs are manual only. There is no schedule.
+## Weekly schedule
+
+The DAG runs **Mondays at 10:00 AM** Memphis time, only if this computer is on, Airflow is started and
+the DAG is not paused. You can still trigger it by hand; a manual run does not count as a scheduled one.
+
+- **Started late:** the newest missed Monday runs as soon as Airflow starts. Older missed weeks are skipped.
+- **Very first run:** if Airflow was not running on the first Monday and is started more than about
+  16 hours later, that week is skipped.
+- **Stop the schedule:** `docker exec mtsn-airflow-airflow-scheduler-1 airflow dags pause memphis_events`
+
+## The 9:00 AM reminder
+
+Windows Task Scheduler runs `orchestration/reminder.py` on Mondays at 9:00. It posts to the alert channel
+whether everything is ready or not, so **no message means the computer was off or asleep**. It only looks;
+it starts nothing. Try it without sending:
+
+```powershell
+.\.venv\Scripts\python.exe orchestration/reminder.py --dry-run
+```
+
+Register it once, from the project folder. The times are this computer's clock (Central time).
+
+```powershell
+$root = (Get-Location).Path
+$action = New-ScheduledTaskAction -Execute "$root\.venv\Scripts\pythonw.exe" -Argument "orchestration\reminder.py" -WorkingDirectory $root
+$trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday -At 9:00am
+$settings = New-ScheduledTaskSettingsSet -WakeToRun -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+Register-ScheduledTask -TaskName "Memphis events reminder" -Action $action -Trigger $trigger -Settings $settings
+```
+
+Send one now to test it, or remove it:
+
+```powershell
+Start-ScheduledTask -TaskName "Memphis events reminder"
+```
+
+```powershell
+Unregister-ScheduledTask -TaskName "Memphis events reminder" -Confirm:$false
+```
+
+## The weekly report
+
+`weekly_report` runs after `reconcile` succeeds and writes
+`mtsn-reports/weekly-summary/<Monday>_to_<Sunday>.md` for the last full week. Running it again for the same
+week replaces the file. It has its own bucket key (`REPORT_S3_*` in `.env.airflow`). It fails, and writes
+nothing, if the report contains anything that looks like an email address: fix the event in Contentful.
+Events removed from Contentful can linger in `star_kafka`, so read the list before publishing.
 
 ## Backfill
 

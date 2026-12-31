@@ -71,6 +71,11 @@ services:
           aws --endpoint-url http://s3:9000 s3api create-bucket --bucket "$$BUCKET" >/dev/null
           echo "Created private bucket $$BUCKET"
         fi
+        # Weekly summaries (Ticket B4). Private too; written with its own limited key.
+        if ! aws --endpoint-url http://s3:9000 s3api head-bucket --bucket mtsn-reports >/dev/null 2>&1; then
+          aws --endpoint-url http://s3:9000 s3api create-bucket --bucket mtsn-reports >/dev/null
+          echo "Created private bucket mtsn-reports"
+        fi
 
 volumes:
   snapshot-data:

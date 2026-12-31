@@ -36,7 +36,7 @@ COPY dbt/models/ dbt/models/
 COPY dbt/tests/ dbt/tests/
 # This profiles.yml has local Postgres and BigQuery only. dbt/profiles.yml (which has the
 # Supabase target) is deliberately not copied.
-COPY orchestration/profiles.yml orchestration/steps.py orchestration/
+COPY orchestration/profiles.yml orchestration/steps.py orchestration/weekly_report.py orchestration/
 
 # /app is read-only for appuser, so dbt writes its output and logs under /tmp.
 # PATH: /opt/dbt/bin goes LAST, so "python" and "pip" still mean the pipeline's own.

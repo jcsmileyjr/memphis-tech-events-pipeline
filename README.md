@@ -135,6 +135,16 @@ Read-only FastAPI service (default port 8000). It connects with a database user 
 
 A single-page Next.js app. A Server Component fetches from the API on the server and passes the data to Recharts client components, so the browser never calls the API directly and no CORS configuration is needed. Each chart is titled with the question it answers, shows its own error or empty state, and includes a note about its data limits (group coverage, excluded times). Details in [docs/dashboard-design.md](docs/dashboard-design.md).
 
+## BI charts and weekly summary
+
+I built dashboards and a weekly summary task on the BigQuery marts. Both run on my own computer, not in production.
+
+- **Metabase** (in Docker) shows AI events per month, events per month, and events by category and type, through a read-only BigQuery account.
+- **Checked against the dashboard:** on 2026-12-31, total events (486) and AI events for each month matched exactly, from the same snapshot ([results](docs/evidence/reconciliation-2026-12-31.md)).
+- **Weekly summary:** a task in the local Airflow DAG, scheduled Mondays at 10:00 AM Memphis time, runs after the reconcile step and writes a summary of the last full week to a private local bucket. It fails, and writes nothing, if the text looks like it holds an email address.
+
+Why Metabase, which SQL is official, costs and limits: [docs/bi-and-reporting.md](docs/bi-and-reporting.md).
+
 ## MCP server
 
 A small, read-only [MCP](https://modelcontextprotocol.io) server that lets an AI assistant answer questions about the events data. It runs locally over stdio, started by the AI client on demand, and gets its data by calling the API above with GET requests. It holds no database credentials. Design, setup and demo steps: [docs/mcp-server.md](docs/mcp-server.md).
@@ -177,6 +187,8 @@ Everything lives at the repository root. Run every command below from the root.
 ├── dbt/                  dbt marts over the star schema (parallel to the API's SQL; not in the image)
 ├── mcp_server/           read-only MCP server (calls the API)
 ├── dashboard/            Next.js dashboard
+├── bi/                   local Metabase (BI charts over BigQuery)
+├── orchestration/        local Airflow DAG, weekly summary task and reminder (not the production run)
 ├── databricks/           Databricks (Free Edition) bronze/silver/gold notebooks; not run by CI
 ├── data/
 │   └── reference/groups.json
@@ -354,7 +366,7 @@ Free Edition limits that shape the design (checked against the official docs on 
 
 ## dbt marts
 
-The `dbt/` project builds four tested marts on top of the star schema. It is a **parallel layer**: the API does not read it, and nothing in `api/` changed.
+The `dbt/` project builds four tested marts on top of the star schema that mirror the API, plus `mart_event_listing` (one row per event, for the [weekly summary](#bi-charts-and-weekly-summary); not built on Supabase). It is a **parallel layer**: the API does not read it, and nothing in `api/` changed.
 
 ![dbt lineage graph: the five star-schema sources feed stg_events, which feeds four marts; two singular tests are shown as nodes](docs/images/dbt-lineage.jpg)
 

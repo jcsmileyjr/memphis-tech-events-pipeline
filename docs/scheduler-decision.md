@@ -13,7 +13,7 @@ load into Supabase, then a separate dbt job. It can also be started by hand.
 |---|---|---|
 | Where it runs | GitHub's computers | This laptop, in Docker |
 | Runs when the laptop is off | Yes | No |
-| Schedule | Weekly | Manual only |
+| Schedule | Weekly | Mondays 10:00 AM, when the laptop is on (Ticket B4) |
 | Keeping it running | Nothing to host | Four containers, plus Redpanda and a snapshot server |
 | Secrets | GitHub repository secrets | A file on this laptop |
 | Retries | Contentful requests only, inside `extract.py`; no job retries | Per step, only where safe to repeat |
@@ -24,6 +24,9 @@ load into Supabase, then a separate dbt job. It can also be started by hand.
 **Known weak point of Actions:** GitHub disables scheduled workflows after 60 days without repository activity.
 
 ## Decision
+
+**Update (Ticket B4, 2026-12-31):** the local DAG now has its own Monday schedule, for the weekly report. It
+writes only to local stores and BigQuery, never to Supabase, so there are still no two writers.
 
 **GitHub Actions stays the only production scheduler.** Airflow is a learning path, and its dbt step is
 a deliberate second copy, not the production run.
