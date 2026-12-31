@@ -2,11 +2,15 @@
 
 **Python ETL → PostgreSQL + BigQuery warehouses → dbt → FastAPI → Next.js dashboard → GitHub Actions → Docker**
 
+**Also built locally, to learn: Kafka (Redpanda) → Airflow → Metabase**
+
 I built an automated data pipeline that turns 469 Memphis Tech Scene event listings from a publishing CMS into a clean, queryable PostgreSQL warehouse, then serves that data through an API, a dashboard and a read-only MCP server for AI assistants.
 
 The pipeline runs weekly, validates the data before loading it, prevents duplicate records on re-runs, and fails the workflow when rows are rejected.
 
 I then added dbt models on top of the warehouse and a second warehouse on Google BigQuery. On BigQuery I tested idempotent loads, recovery from a bad load, per-job cost caps and least-privilege access, and five dbt objects matched the Postgres copy row for row (section 13).
+
+On my own computer I also orchestrated a second copy of the pipeline with Airflow (section 14), then added Metabase charts and a weekly summary task (section 15). Neither replaces the production run.
 
 **Links:** [Code on GitHub](https://github.com/jcsmileyjr/memphis-tech-events-pipeline) · [Test and pipeline runs](https://github.com/jcsmileyjr/memphis-tech-events-pipeline/actions)
 
@@ -24,6 +28,8 @@ I then added dbt models on top of the warehouse and a second warehouse on Google
 - **Delivery:** a read-only FastAPI service, a Next.js dashboard and a read-only MCP server
 - **Infrastructure:** a Docker image built and checked in CI
 - **Cloud warehouses:** a second warehouse on BigQuery with an idempotent load, tested recovery from a bad load, per-job cost caps and least-privilege service accounts (section 13)
+- **Orchestration:** a local Airflow DAG with safe retries, alerts, a backfill into a separate copy and a failure drill (section 14)
+- **BI and reporting:** Metabase charts through a read-only account, and a weekly summary task with an email-address check (section 15)
 
 ## Results at a glance
 
@@ -39,6 +45,8 @@ I then added dbt models on top of the warehouse and a second warehouse on Google
 | Dashboard | Next.js dashboard answering five analytical questions, including whether AI is growing or everything is |
 | MCP server | Read-only, three tools, GET requests only, no database credentials |
 | Second warehouse | BigQuery loaded by hand, with five dbt objects reconciled row for row against a local Postgres |
+| Local orchestration | Airflow DAG, with three failures caused on purpose and recovered from |
+| BI check | On 2026-12-31, total events (486) and AI events for each month matched the dashboard's API exactly |
 
 ---
 
@@ -130,8 +138,9 @@ The separation is intentional: the test workflow never receives real credentials
 **Automation:** GitHub Actions
 **Containerization:** Docker
 **Snapshot storage (optional):** S3-compatible bucket (RustFS in Docker locally; GCP is the cloud target)
-**Transformation:** dbt (five models and 37 data tests)
+**Transformation:** dbt (five models and 37 data tests in production; a sixth model for the weekly summary)
 **Second warehouse:** BigQuery, loaded by hand
+**Local learning path:** Redpanda, Airflow, Metabase
 
 ```mermaid
 flowchart LR
@@ -143,7 +152,7 @@ flowchart LR
 
 The dashed arrows are the optional snapshot side copy. The weekly production run does not use them.
 
-**dbt marts.** Five dbt models (one staging view and four marts, two of them tables and two views) build on the star schema in a separate `analytics` schema, with 37 data tests. They run in CI against a throwaway Postgres and weekly in production against Supabase after a green load. The same models also run on BigQuery through portable macros, so one set of SQL serves both warehouses (section 13).
+**dbt marts.** Five dbt models (one staging view and four marts, two of them tables and two views) build on the star schema in a separate `analytics` schema, with 37 data tests. They run in CI against a throwaway Postgres and weekly in production against Supabase after a green load. The same models also run on BigQuery through portable macros, so one set of SQL serves both warehouses (section 13). A sixth model, `mart_event_listing` (one row per event, public fields only), feeds the weekly summary. It runs in CI and on BigQuery, bringing the tests there to 42, and is deliberately not built on Supabase.
 
 The warehouse is a star schema with one fact table and four dimensions. The fact table is keyed by Contentful's source event ID.
 
@@ -360,6 +369,7 @@ Several decisions were mine and changed the implementation:
 - I defined what "trending" means for this dataset.
 - I limited the API to what the dashboard needs.
 - I chose Next.js after trying Power BI and not getting on with its workflow.
+- For BI charts over the warehouse I chose Metabase over Lightdash: it needed no changes to existing dbt models and less to run.
 - I ran the load twice against the hosted database to verify the re-run behavior myself.
 - For the AI chart, I had the work done in gated phases: read-only queries first, a written proposal I approved, then implementation.
 - I chose to add product terms to the keyword list instead of searching descriptions or maintaining an exclusion list, after seeing which events each option added.
@@ -408,18 +418,19 @@ This project is intentionally not presented as a finished production platform.
 - Tests cover the pipeline, the MCP server, the search endpoint and the AI-events endpoint. The other API endpoints and the dashboard have no automated tests.
 - "AI event" is a name-keyword heuristic on top of an inconsistent category. It can miss AI events whose names use a term not on the list, and can match one that is not about AI. The latest month is provisional, and the first month starts partway through.
 - The Docker image is not used by the weekly run.
-- There is no alerting beyond a failed GitHub Actions run.
+- The production run has no alerting beyond a failed GitHub Actions run. Discord alerts exist only for the local Airflow DAG.
+- Airflow and Metabase run on one laptop, not at the same time. A scheduled run happens only if the laptop is on and Airflow is started.
 - BigQuery is loaded by hand and is not part of the weekly run.
 - The BigQuery marts were reconciled against a local Postgres, not Supabase's live marts.
 
 ### Next
 
 1. Add tests for the remaining API endpoints and the dashboard.
-2. Add a Power BI report on the same warehouse.
+2. Publish a weekly summary, and confirm that scheduled runs succeed two weeks in a row.
 3. Run the weekly pipeline from the Docker image, or remove the unused image.
 4. Add stronger operational alerting.
 5. Consider Contentful's Sync API for incremental loads and explicit deletions.
-6. Add a read-only BigQuery account for the dashboard, using the authorized dataset.
+6. Decide whether the Next.js dashboard should read BigQuery. Metabase already does, through a read-only account; the dashboard does not.
 7. Automate the BigQuery load and snapshots, which needs keyless authentication from GitHub Actions.
 
 ---
@@ -544,6 +555,67 @@ A reader with access to the `analytics` dataset only could query the stored tabl
 ### What this does not show
 
 BigQuery is a manual, one-off layer for now. It is not part of the Friday run, and automating it would need keyless authentication from GitHub Actions. I did not test whether replacing a table resets its time-travel history, accented letters next to an AI keyword, whether the authorization survives dropping and recreating `analytics`, a project-wide daily quota, or who receives the budget alert emails. There is no Databricks cost or speed measurement either. The full side-by-side is in [warehouse-comparison.md](warehouse-comparison.md).
+
+---
+
+# 14. Orchestration with Airflow (local)
+
+> **Status: built and tested on my own computer in December 2026.** GitHub Actions is still the only production scheduler. Nothing in this section writes to Supabase.
+
+The weekly job is one short chain, so it does not need Airflow. I built it to learn orchestration: which steps are safe to retry, how to see a failure, and how to reload an old day without damaging current data.
+
+The DAG runs:
+
+`extract → transform → bucket → publish → load (local Postgres and BigQuery) → dbt → reconcile → alert on rejected rows`
+
+The load goes through Kafka (Redpanda): one message per event, with one consumer for each database. With a few hundred events this is more machinery than the job needs. I used it to practice messaging, rejected messages and re-runnable consumers.
+
+| Decision | Why |
+|---|---|
+| Retry only steps that are safe to run twice | Publishing again would send every message again, so it is never retried |
+| Pipeline steps run in containers that get only the credentials they need | A step cannot use a login it was not given |
+| A backfill writes into a separate copy | An older snapshot cannot overwrite newer data |
+| Reconcile compares both databases | The same events and the same mart values, or the run fails |
+| One Discord message per failed task, naming the task but not the error text | Error text can hold a password or an email address |
+
+### The failure drill
+
+I caused three failures on purpose and recovered from each:
+
+| Failure | What happened |
+|---|---|
+| Bad Contentful token | `extract` failed after three attempts, nothing after it ran, and one alert was sent |
+| A row with a group that does not exist | Both databases loaded the three good rows, and the run failed on the rejected one |
+| Unreachable database | That database's load failed after three attempts. The messages waited and were loaded on recovery |
+
+The first attempt at the rejected-row drill found a real bug. A step printed its result and a log line to two output streams, the log line arrived last, and Airflow passed it to the next step instead of the result. The alerts named the wrong task. Sending both to one stream fixed it, and a test covers it.
+
+**What this does not show:** Airflow running on an always-on server. It also mounts the Docker socket, which gives the scheduler control of the machine. That is acceptable for learning on one computer, not for production. Details are in [runbook.md](runbook.md) and [scheduler-decision.md](scheduler-decision.md).
+
+---
+
+# 15. BI charts and a weekly summary
+
+I built dashboards and a weekly summary task on the BigQuery marts. Both run on my own computer.
+
+**Charts.** Metabase shows AI events per month, events per month, and events by category and type. It reads BigQuery through a service account that can run queries and read one dataset. Reading a mart worked; creating a table and reading the raw tables were both refused. Unlike the rest of the BigQuery work, this connection needs a key file, which is uploaded into Metabase and then deleted from disk.
+
+**Checking the numbers.** On 2026-12-31 I loaded one snapshot into BigQuery and into an empty local database, then compared the marts with the API the dashboard reads. Both sides held the same 486 events, and all 19 numbers (total events, and AI events for each of 18 months) matched, with no difference allowed ([full output](evidence/reconciliation-2026-12-31.md)). This is not a comparison with Supabase's live data.
+
+**Weekly summary.** A task in the Airflow DAG covers the last full Monday to Sunday, Memphis time:
+
+- It runs only after reconcile succeeds.
+- It writes to a private local bucket with its own key, which was refused on the snapshot bucket.
+- It fails, and writes nothing, if the text looks like it holds an email address. A test proves this against a fake bucket.
+- Running it again for the same week replaces the same file.
+
+The DAG is scheduled for Mondays at 10:00 AM. At 9:00, Windows Task Scheduler runs a check and posts to Discord whether everything is ready. It sits outside Docker on purpose, because Airflow cannot report that Docker is off.
+
+**One lesson:** the first real run of the report was green and the report was empty, because that week had no events. A green task shows the code ran, not that the output is worth publishing.
+
+**Costs.** A daily query quota on the BigQuery project blocks new queries at the limit, and a budget alert only warns. I did not test the quota by exceeding it.
+
+**What this does not show:** no scheduled run has been recorded here yet, no summary has been published, and nothing shows that anyone uses the charts or the summary. More in [bi-and-reporting.md](bi-and-reporting.md).
 
 ---
 
