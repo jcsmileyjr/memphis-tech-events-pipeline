@@ -19,6 +19,7 @@ from api.models import (
     EventSearchPage,
     Health,
     MonthCount,
+    SecurityEvents,
     TrendingCategories,
     TrendingGroups,
 )
@@ -75,6 +76,11 @@ def events_per_month(conn=Depends(db.get_conn)):
 @app.get("/stats/ai-events-per-month", response_model=list[AiMonth])
 def ai_events_per_month(conn=Depends(db.get_conn)):
     return db.ai_events_per_month(conn)
+
+
+@app.get("/stats/security-events-per-month", response_model=SecurityEvents)
+def security_events(conn=Depends(db.get_conn)):
+    return db.security_events(conn)
 
 
 @app.get("/stats/events-per-category", response_model=list[CategoryCount])

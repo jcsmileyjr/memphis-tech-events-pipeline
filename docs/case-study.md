@@ -42,7 +42,7 @@ On my own computer I also orchestrated a second copy of the pipeline with Airflo
 | Automation | Weekly scheduled pipeline with a run summary |
 | Failure protection | The workflow fails when any row is rejected |
 | API | Read-only FastAPI service |
-| Dashboard | Next.js dashboard answering five analytical questions, including whether AI is growing or everything is |
+| Dashboard | Next.js dashboard answering six analytical questions, including whether AI is growing or everything is |
 | MCP server | Read-only, three tools, GET requests only, no database credentials |
 | Second warehouse | BigQuery loaded by hand, with five dbt objects reconciled row for row against a local Postgres |
 | Local orchestration | Airflow DAG, with three failures caused on purpose and recovered from |
@@ -183,7 +183,7 @@ The schema was designed around four questions:
 - Which groups are most active?
 - What time of day do events usually start?
 
-That kept the warehouse focused on real analytical needs instead of modeling every field just because the source had it. A fifth question, "Is AI growing, or is everything?", was added later with **no schema or pipeline change**: the category and the event name were already in the star schema, so it needed one new read-only query. Dates are stored as a `DATE` plus a nullable `TIME`, matching the source (a date and a Memphis wall-clock time). A missing time stays NULL and no time zone conversion can shift an evening event to the next day.
+That kept the warehouse focused on real analytical needs instead of modeling every field just because the source had it. A fifth question, "Is AI growing, or is everything?", was added later with **no schema or pipeline change**: the category and the event name were already in the star schema, so it needed one new read-only query. A sixth, "Is security only a MemSec conversation, or is it showing up across Memphis tech?", was added the same way. Dates are stored as a `DATE` plus a nullable `TIME`, matching the source (a date and a Memphis wall-clock time). A missing time stays NULL and no time zone conversion can shift an evening event to the next day.
 
 ---
 
@@ -284,7 +284,7 @@ A read-only FastAPI service sits on top of the warehouse. Its database user has 
 
 The main endpoints provide paginated events, a single event, events per month, AI events per month, events per category, events by start hour, recent activity by group and by category, and health status. "Trending" means event counts over a recent window (90 days by default), because the source has no RSVP numbers and popularity can't be measured.
 
-The dashboard is a Next.js application that answers five questions: the four the warehouse was designed around, plus whether AI is growing or everything is. It fetches from the API in Server Components, so the browser never calls the API directly. Each chart handles its own error and empty states and notes the limits of its data.
+The dashboard is a Next.js application that answers six questions: the four the warehouse was designed around, plus whether AI is growing or everything is, and whether security is showing up beyond MemSec. It fetches from the API in Server Components, so the browser never calls the API directly. Each chart handles its own error and empty states and notes the limits of its data.
 
 ### AI events over time
 
@@ -295,6 +295,10 @@ An event counts as AI if its category is AI, or its name contains a keyword as a
 The page shows its own uncertainty. The note states the definition and the keyword-only count. The latest month still has upcoming events, so it is a hatched bar with a hollow marker. The share is not smoothed, because smoothing would reshape the API's data and the counts are small.
 
 ![AI events per month as blue bars and AI's share of all events as an orange line; the latest month is a hatched bar with a hollow marker because it still has upcoming events](images/ai-share-chart.png)
+
+### Security beyond MemSec
+
+The sixth chart stacks MemSec's events against everyone else's, by month. Every MemSec event counts. Another group's event counts if its name contains a security keyword as a whole word; hackathons do not. The page names the most active other group, because one recurring series can make security look more widespread than it is.
 
 ### MCP server
 
@@ -415,7 +419,7 @@ This project is intentionally not presented as a finished production platform.
 - Historical data begins in September 2025.
 - Only a start time is stored, with no end time, venue or address.
 - Removed-event handling is implemented but hasn't been exercised against a real removal.
-- Tests cover the pipeline, the MCP server, the search endpoint and the AI-events endpoint. The other API endpoints and the dashboard have no automated tests.
+- Tests cover the pipeline, the MCP server, the search endpoint, the AI-events endpoint and the security-events endpoint. The other API endpoints and the dashboard have no automated tests.
 - "AI event" is a name-keyword heuristic on top of an inconsistent category. It can miss AI events whose names use a term not on the list, and can match one that is not about AI. The latest month is provisional, and the first month starts partway through.
 - The Docker image is not used by the weekly run.
 - The production run has no alerting beyond a failed GitHub Actions run. Discord alerts exist only for the local Airflow DAG.
@@ -653,6 +657,7 @@ The first audit covered 435 entries from the 2026-10-29 snapshot. The latest sna
 | `GET /events/{event_id}` | Single event |
 | `GET /stats/events-per-month` | Monthly event counts |
 | `GET /stats/ai-events-per-month` | Per month: all events, AI events (category or name keyword), AI share, keyword-only count, upcoming flag |
+| `GET /stats/security-events-per-month` | Per month: MemSec events and other groups' security events, plus the most active other group |
 | `GET /stats/events-per-category` | Category counts |
 | `GET /stats/events-per-hour` | Event counts by start hour |
 | `GET /trending/groups` | Active groups over a recent window |

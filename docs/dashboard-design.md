@@ -9,7 +9,7 @@ read-only FastAPI (`api/`, see `api-design.md`) → **dashboard**.
 It is a local portfolio piece used for screenshots and the README: no filters, no
 authentication, no deployment config, no snapshot files.
 
-## The five questions
+## The six questions
 
 Each chart's visible title is the question it answers, plus one total card.
 
@@ -21,6 +21,7 @@ Each chart's visible title is the question it answers, plus one total card.
 | 3. Which groups are most active? | `GET /trending/groups?days=730&limit=10` | Horizontal bars |
 | 4. What time of day do events usually happen? | `GET /stats/events-per-hour` | Column chart by hour |
 | 5. Is AI growing, or is everything? | `GET /stats/ai-events-per-month` | Bars (AI events) + line (AI share), two axes |
+| 6. Is security only a MemSec conversation, or is it showing up across Memphis tech? | `GET /stats/security-events-per-month` | Stacked bars: MemSec and everyone else |
 
 Field names from the API are used as-is (`event_count`, `event_category`,
 `group_name`, `hour`, ...). The only transformations are display labels (e.g. hour
@@ -51,6 +52,11 @@ in the tooltip and the accessible table).
   A month with no events has `ai_share: null`: the line breaks and the table says "n/a".
 
   ![AI events per month as blue bars and AI's share of all events as an orange line; the latest month is a hatched bar with a hollow marker because it still has upcoming events](images/ai-share-chart.png)
+
+- **Security across groups (question 6).** The note gives the definition (all MemSec
+  events, plus a security keyword as a whole word in other event names), says a
+  recurring series counts once per session, and marks months with upcoming events
+  (hatched bars). The summary names the group with the most events besides MemSec.
 
 ## Why the data is fetched on the server
 
