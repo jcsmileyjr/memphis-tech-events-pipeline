@@ -18,7 +18,7 @@ Event listings for the Memphis Tech Scene newsletter live in Contentful, a CMS b
 - **Displays** the answers in a Next.js dashboard.
 - **Exposes** the data to AI assistants through a read-only [MCP server](#mcp-server) (search events, events per month, trending groups).
 
-The dashboard answers five questions: how many events happen per month, which categories dominate, which groups are most active, what time of day events usually start, and whether AI is growing or everything is (AI events per month and AI's share of all events).
+The dashboard answers six questions: how many events happen per month, which categories dominate, which groups are most active, what time of day events usually start, whether AI is growing or everything is (AI events per month and AI's share of all events), and whether security is only a MemSec conversation or is showing up across Memphis tech.
 
 ## Architecture
 
@@ -125,6 +125,7 @@ Read-only FastAPI service (default port 8000). It connects with a database user 
 | `GET /events/{event_id}` | One event. |
 | `GET /stats/events-per-month` | Event counts per month, zero-filled between the first and last month. |
 | `GET /stats/ai-events-per-month` | Per month: all events, AI events (AI category or an AI keyword in the name), AI's share, the keyword-only count and whether the month still has upcoming events. Zero-filled. |
+| `GET /stats/security-events-per-month` | Per month: MemSec events, and other groups' events with a security keyword in the name. Names the most active other group. |
 | `GET /stats/events-per-category` | All-time event counts per category. |
 | `GET /stats/events-per-hour` | Event counts by start hour. Events with no time are excluded and counted separately. |
 | `GET /trending/groups` | Most active groups in the last `days` (default 90, max 730), with coverage figures. |
@@ -246,7 +247,7 @@ Everything lives at the repository root. Run every command below from the root.
 - **No RSVP or engagement data.** The source does not contain counts.
 - **A re-created Contentful entry gets a new ID.** The old row is flagged inactive and the new one is inserted as a separate event.
 - **The API and dashboard run locally** against the hosted database. They are not deployed.
-- **Tests cover the pipeline, the MCP server, the search endpoint and the AI-events endpoint.** A pytest suite covers the cleaning rules, the loader's validation and guards, re-run behavior against a database, the MCP tools (inputs, outputs, limits, read-only guarantees), `GET /events/search` and `GET /stats/ai-events-per-month` (what counts as an AI event, whole-word keyword matching, zero-event months). It runs on every push and pull request. The other API endpoints and the dashboard have no automated tests.
+- **Tests cover the pipeline, the MCP server, the search endpoint, the AI-events endpoint and the security-events endpoint.** A pytest suite covers the cleaning rules, the loader's validation and guards, re-run behavior against a database, the MCP tools (inputs, outputs, limits, read-only guarantees), `GET /events/search`, `GET /stats/ai-events-per-month` and `GET /stats/security-events-per-month` (what counts as an AI or security event, whole-word keyword matching, zero-event months). It runs on every push and pull request. The other API endpoints and the dashboard have no automated tests.
 - **The MCP server is local only.** There is no hosting, authentication or remote transport, and it needs the API running.
 - **GitHub disables scheduled workflows after 60 days without repository activity,** and the free Supabase project can pause when idle. Either one stops the weekly load until I re-enable it.
 

@@ -162,6 +162,24 @@ event's description mentions "AI engineers"), so including it adds false positiv
 only.) The AI category alone understates AI: 39 of its 43 events are one group, and
 none were filed in it from 2025-11 to 2026-02, although AI-titled events exist then.
 
+### `GET /stats/security-events-per-month`
+
+`{months, other_group_count, top_other_group}`. `months` uses the same month series as
+`/stats/events-per-month`, each `{month, memsec_count, other_count, has_upcoming_events}`.
+
+- **MemSec** (`memsec_count`): every event of the MemSec group, whatever its name.
+- **Everyone else** (`other_count`): any other event whose **name** contains one of
+  these as a whole word, case-insensitively: `security`, `secure`, `securing`,
+  `cybersecurity`, `cyber`, `infosec`, `hacked`, `hacker(s)`, `hacking`, `capture the
+  flag`, `CTF`, `phishing`, `cryptography`, `privacy`, `ransomware`. Descriptions are
+  not searched, and `hackathon` does not match.
+- `other_group_count` and `top_other_group` describe the non-MemSec groups behind
+  `other_count`, so the dashboard can show when one recurring series drives the total.
+  Events with no group count in `other_count` but are not a group.
+
+The rule lives in `api/db.py` (`SECURITY_KEYWORD_PATTERN`) and runs at query time.
+No dbt mart mirrors this endpoint, so the parity test does not cover it.
+
 ### `GET /stats/events-per-category`
 
 All-time event count per category, highest first (ties by name). No window, so it

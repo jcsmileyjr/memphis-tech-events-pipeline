@@ -47,11 +47,24 @@ class GroupCount(BaseModel):
     event_count: int
 
 
+class SecurityMonth(BaseModel):
+    month: str  # YYYY-MM
+    memsec_count: int  # every MemSec event, whatever its name
+    other_count: int  # other events with a security keyword in the name
+    has_upcoming_events: bool  # month still has events on/after today, so counts are provisional
+
+
 class TrendingGroups(BaseModel):
     window_days: int
     events_in_window: int
     events_with_group: int
     items: list[GroupCount]
+
+
+class SecurityEvents(BaseModel):
+    months: list[SecurityMonth]
+    other_group_count: int  # groups other than MemSec with at least one security event
+    top_other_group: Optional[GroupCount] = None  # the biggest of them; null when there are none
 
 
 class CategoryCount(BaseModel):

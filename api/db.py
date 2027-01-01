@@ -277,6 +277,69 @@ def ai_events_per_month(conn) -> list[dict]:
     )
 
 
+# A "security event" is any event run by MemSec (whatever its name), OR one from anyone
+# else whose NAME contains one of these as a whole word. "hackathon" is deliberately not a
+# match, and neither is a bare "hack". Keep docs/api-design.md and the dashboard note in step.
+MEMSEC_GROUP_PATTERN = "%memsec%"
+SECURITY_KEYWORD_PATTERN = (
+    r"\m(security|secur(e|ed|ing)|cybersecurity|cyber|infosec|hack(ed|ers?|ing)"
+    r"|capture the flag|ctf|phishing|cryptography|privacy|ransomware)\M"
+)
+
+
+def security_events(conn) -> dict:
+    """Security events per month, MemSec against everyone else, plus who "everyone else" is.
+
+    Every month from the first to the last event month, zeros included. The catch-all group
+    counts towards other_count but is not a group, so it is left out of the group figures.
+    """
+    months = _fetch_all(
+        conn,
+        f"""
+        WITH bounds AS (
+            SELECT date_trunc('month', min(event_date))::date AS first_month,
+                   date_trunc('month', max(event_date))::date AS last_month
+            FROM fact_events
+        ),
+        months AS (
+            SELECT generate_series(first_month, last_month, interval '1 month')::date AS month_start
+            FROM bounds
+        ),
+        events AS (
+            SELECT f.event_date,
+                   lower(g.group_name) LIKE %s AS is_memsec,
+                   f.name ~* %s               AS has_keyword
+            FROM fact_events f
+            JOIN dim_group g ON g.group_id = f.group_id
+        )
+        SELECT to_char(m.month_start, 'YYYY-MM') AS month,
+               (count(*) FILTER (WHERE e.is_memsec))::int                       AS memsec_count,
+               (count(*) FILTER (WHERE NOT e.is_memsec AND e.has_keyword))::int AS other_count,
+               COALESCE(bool_or(e.event_date >= {TODAY_SQL}), false)            AS has_upcoming_events
+        FROM months m
+        LEFT JOIN events e
+               ON e.event_date >= m.month_start
+              AND e.event_date <  m.month_start + interval '1 month'
+        GROUP BY m.month_start
+        ORDER BY m.month_start
+        """,
+        (MEMSEC_GROUP_PATTERN, SECURITY_KEYWORD_PATTERN),
+    )
+    groups = _fetch_all(
+        conn,
+        """
+        SELECT g.group_name, count(*)::int AS event_count
+        FROM fact_events f
+        JOIN dim_group g ON g.group_id = f.group_id
+        WHERE NOT g.is_catch_all AND lower(g.group_name) NOT LIKE %s AND f.name ~* %s
+        GROUP BY g.group_id, g.group_name
+        ORDER BY event_count DESC, g.group_name
+        """,
+        (MEMSEC_GROUP_PATTERN, SECURITY_KEYWORD_PATTERN),
+    )
+    return {"months": months, "other_group_count": len(groups), "top_other_group": groups[0] if groups else None}
+
+
 def trending_groups(conn, days: int, limit: int) -> dict:
     window = f"f.event_date >= {TODAY_SQL} - %s::int"
     totals = _fetch_one(

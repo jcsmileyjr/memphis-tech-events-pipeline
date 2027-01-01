@@ -5,6 +5,7 @@ import ChartCard from "@/components/ChartCard";
 import GroupChart from "@/components/GroupChart";
 import HourChart from "@/components/HourChart";
 import MonthlyChart from "@/components/MonthlyChart";
+import SecurityChart from "@/components/SecurityChart";
 import StatusNotice from "@/components/StatusNotice";
 import TotalCard from "@/components/TotalCard";
 import {
@@ -14,6 +15,8 @@ import {
   fetchEventsPerCategory,
   fetchEventsPerHour,
   fetchEventsPerMonth,
+  fetchSecurityEvents,
+  type SecurityEvents,
   fetchTopGroups,
   fetchTotalEvents,
 } from "@/lib/api";
@@ -24,6 +27,7 @@ const Q_CATEGORY = "Which event categories dominate?";
 const Q_GROUP = "Which groups are most active?";
 const Q_HOUR = "What time of day do events usually happen?";
 const Q_AI = "Is AI growing, or is everything?";
+const Q_SECURITY = "Is security only a MemSec conversation, or is it showing up across Memphis tech?";
 
 // The page shell is static; the data (fetched with cache: "no-store") streams in at
 // request time inside this Suspense boundary, so the build never calls the API.
@@ -45,23 +49,24 @@ export default function Home() {
 }
 
 async function Dashboard() {
-  const [total, months, categories, groups, hours, aiMonths] = await Promise.all([
+  const [total, months, categories, groups, hours, aiMonths, security] = await Promise.all([
     fetchTotalEvents(),
     fetchEventsPerMonth(),
     fetchEventsPerCategory(),
     fetchTopGroups(),
     fetchEventsPerHour(),
     fetchAiEventsPerMonth(),
+    fetchSecurityEvents(),
   ]);
 
-  const everythingFailed = [total, months, categories, groups, hours, aiMonths].every((r) => !r.ok);
+  const everythingFailed = [total, months, categories, groups, hours, aiMonths, security].every((r) => !r.ok);
 
   return (
     <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6">
       <header>
         <h1 className="text-3xl font-bold text-slate-900">Memphis Tech Events</h1>
         <p className="mt-2 max-w-3xl text-slate-700">
-          Five questions about Memphis tech event data, answered from the read-only stats API on top of the
+          Six questions about Memphis tech event data, answered from the read-only stats API on top of the
           PostgreSQL warehouse. Data is as fresh as the last pipeline run.
         </p>
       </header>
@@ -180,6 +185,16 @@ async function Dashboard() {
             <AiSection months={aiMonths.data} />
           )}
         </div>
+
+        <div className="lg:col-span-2">
+          {!security.ok ? (
+            <StatusNotice id="security" question={Q_SECURITY} kind="error" message={security.error} />
+          ) : security.data.months.length === 0 ? (
+            <StatusNotice id="security" question={Q_SECURITY} kind="empty" message="The API returned no months." />
+          ) : (
+            <SecuritySection data={security.data} />
+          )}
+        </div>
       </div>
 
       <footer className="mt-8 text-sm text-slate-700">
@@ -234,6 +249,45 @@ function AiSection({ months }: { months: AiMonthCount[] }) {
       }}
     >
       <AiShareChart data={months} />
+    </ChartCard>
+  );
+}
+
+/** Security events per month, MemSec against everyone else. */
+function SecuritySection({ data }: { data: SecurityEvents }) {
+  const { months, other_group_count: groupCount, top_other_group: top } = data;
+  const memsec = months.reduce((sum, m) => sum + m.memsec_count, 0);
+  const others = months.reduce((sum, m) => sum + m.other_count, 0);
+  const partial = months.filter((m) => m.has_upcoming_events).map((m) => m.month);
+
+  return (
+    <ChartCard
+      id="security"
+      question={Q_SECURITY}
+      summary={`${others} of ${memsec + others} security events (${percent(others, memsec + others)}) were not MemSec's.${
+        top ? ` Besides MemSec, ${groupCount} groups have held at least one; ${top.group_name} has the most, with ${top.event_count}.` : ""
+      }`}
+      note={
+        <>
+          <strong>Definition:</strong> every MemSec event counts. Another event counts if its name contains one of
+          these as a whole word: security, secure, securing, cybersecurity, cyber, infosec, hacked, hacker, hacking,
+          capture the flag, CTF, phishing, cryptography, privacy, ransomware (descriptions are not searched, and
+          hackathons do not count). A recurring series counts once per session.
+          {partial.length > 0 && (
+            <>
+              {" "}
+              <strong>Provisional:</strong> {partial.join(", ")} still {partial.length === 1 ? "has" : "have"}{" "}
+              upcoming events (hatched bars).
+            </>
+          )}
+        </>
+      }
+      table={{
+        headers: ["Month", "MemSec", "Everyone else", "Has upcoming events"],
+        rows: months.map((m) => [m.month, m.memsec_count, m.other_count, m.has_upcoming_events ? "yes" : "no"]),
+      }}
+    >
+      <SecurityChart data={months} />
     </ChartCard>
   );
 }

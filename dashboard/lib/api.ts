@@ -23,6 +23,19 @@ export type AiMonthCount = {
   has_upcoming_events: boolean;
 };
 
+export type SecurityMonth = {
+  month: string;
+  memsec_count: number;
+  other_count: number;
+  has_upcoming_events: boolean;
+};
+
+export type SecurityEvents = {
+  months: SecurityMonth[];
+  other_group_count: number;
+  top_other_group: GroupCount | null;
+};
+
 export type CategoryCount = { event_category: string; event_count: number };
 
 export type GroupCount = { group_name: string; event_count: number };
@@ -72,6 +85,7 @@ const ALL_EVENTS_DAYS = 730;
 export const fetchTotalEvents = () => get<EventPageTotal>("/events?page=1");
 export const fetchEventsPerMonth = () => get<MonthCount[]>("/stats/events-per-month");
 export const fetchAiEventsPerMonth = () => get<AiMonthCount[]>("/stats/ai-events-per-month");
+export const fetchSecurityEvents = () => get<SecurityEvents>("/stats/security-events-per-month");
 export const fetchEventsPerCategory = () => get<CategoryCount[]>("/stats/events-per-category");
 export const fetchTopGroups = () =>
   get<TrendingGroups>(`/trending/groups?days=${ALL_EVENTS_DAYS}&limit=10`);
