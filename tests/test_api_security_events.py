@@ -11,8 +11,8 @@ from api import db as api_db
 from api.main import app
 
 MEMSEC = 22  # ids from data/reference/groups.json
-CODE_CREW = 3
-TECH_901 = 12
+CODE_CREW = 27
+TECH_901 = 17
 
 
 # ---------------------------------------------------------------------------
