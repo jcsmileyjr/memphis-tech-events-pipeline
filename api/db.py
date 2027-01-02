@@ -93,7 +93,7 @@ EVENT_SELECT = """
     JOIN dim_group          g ON g.group_id          = f.group_id
 """
 
-# The single-event shape adds the description. Lists and search keep EVENT_SELECT.
+# The single-event shape adds the description. Lists and search never return it.
 EVENT_DETAIL_SELECT = EVENT_SELECT.replace(
     "SELECT f.event_id,",
     "SELECT f.event_id,\n           f.description,",
@@ -157,14 +157,20 @@ def search_events(
 ) -> tuple[int, list[dict]]:
     """Return (total matches, up to `limit` rows), newest first.
 
-    q matches the event name and group the group name, both as case-insensitive
-    substrings. The catch-all group is never matched by name. category is a
-    case-insensitive exact match; month is 'YYYY-MM' (already validated).
+    q matches the event name or description and group the group name, all as
+    case-insensitive substrings. Email addresses are blanked out of the description
+    before matching, so a search cannot reveal an address the API never returns.
+    The catch-all group is never matched by name. category is a case-insensitive
+    exact match; month is 'YYYY-MM' (already validated).
     """
     conditions, params = [], []
     if q:
-        conditions.append("f.name ILIKE %s ESCAPE '\\'")
-        params.append(f"%{escape_like(q)}%")
+        conditions.append(
+            "(f.name ILIKE %s ESCAPE '\\'"
+            " OR regexp_replace(f.description, %s, ' ', 'g') ILIKE %s ESCAPE '\\')"
+        )
+        pattern = f"%{escape_like(q)}%"
+        params += [pattern, EMAIL_PATTERN.pattern, pattern]
     if group:
         conditions.append("g.group_name ILIKE %s ESCAPE '\\' AND NOT g.is_catch_all")
         params.append(f"%{escape_like(group)}%")

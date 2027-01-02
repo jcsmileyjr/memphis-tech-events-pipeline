@@ -121,7 +121,7 @@ Read-only FastAPI service (default port 8000). It connects with a database user 
 | Endpoint | Returns |
 |---|---|
 | `GET /events` | Paginated events (100 per page, newest first). Optional `month` (`YYYY-MM`) and `category` filters. |
-| `GET /events/search` | Up to `limit` (1–25, default 10) events, newest first, filtered by name (`q`), `group`, `category` and `month`. Built for the [MCP server](#mcp-server). |
+| `GET /events/search` | Up to `limit` (1–25, default 10) events, newest first, filtered by text in the name or description (`q`), `group`, `category` and `month`. Built for the [MCP server](#mcp-server). |
 | `GET /events/{event_id}` | One event. |
 | `GET /stats/events-per-month` | Event counts per month, zero-filled between the first and last month. |
 | `GET /stats/ai-events-per-month` | Per month: all events, AI events (AI category or an AI keyword in the name), AI's share, the keyword-only count and whether the month still has upcoming events. Zero-filled. |
@@ -152,7 +152,7 @@ A small, read-only [MCP](https://modelcontextprotocol.io) server that lets an AI
 
 | Tool | Answers |
 |---|---|
-| `search_events` | Find or list events by name, group, category or month (default 10 rows, maximum 25). |
+| `search_events` | Find or list events by text in the name or description, group, category or month (default 10 rows, maximum 25). |
 | `events_per_month` | Events per calendar month, optionally within a month range (most recent 36 months at most). |
 | `trending_groups` | Groups ranked by number of events in the last N days (1–730). Counts events only, not RSVPs, attendance or engagement, which the data does not contain. |
 

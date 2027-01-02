@@ -95,8 +95,9 @@ Paginated event list. Both filters are optional and can be combined.
 Search for the MCP server (see `mcp-server.md`). All parameters are optional and
 combine with AND. Newest first, same event shape and ordering as `/events`.
 
-- `q`: event name contains (case-insensitive), 1–100 characters. `%` and `_` are
-  treated as plain characters.
+- `q`: event name or description contains (case-insensitive), 1–100 characters. `%`
+  and `_` are treated as plain characters. A description match can be a passing
+  mention. Email addresses are ignored when matching.
 - `group`: group name contains (case-insensitive), 1–100 characters. The catch-all
   "Random Group" is never matched by name.
 - `category`: case-insensitive exact match, 1–50 characters.
@@ -115,8 +116,8 @@ event has none. **404** `{"detail": "Event not found"}` if the id does not exist
 Some descriptions contain contact emails, so the API replaces each one with
 `[email removed]`. This catches the usual `name@domain.tld` form only. Spelled-out
 addresses, phone numbers and people's names are **not** removed, so keep the API
-local. Lists and search never include the description, and the MCP server cannot call
-this endpoint.
+local. Lists and search never return the description (search only matches against
+it), and the MCP server cannot call this endpoint.
 
 ### `GET /stats/events-per-month`
 
