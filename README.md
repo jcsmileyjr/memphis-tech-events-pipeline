@@ -3,9 +3,9 @@
 [![Tests](https://github.com/jcsmileyjr/memphis-tech-events-pipeline/actions/workflows/tests.yml/badge.svg)](https://github.com/jcsmileyjr/memphis-tech-events-pipeline/actions/workflows/tests.yml)
 [![Weekly pipeline](https://github.com/jcsmileyjr/memphis-tech-events-pipeline/actions/workflows/pipeline.yml/badge.svg)](https://github.com/jcsmileyjr/memphis-tech-events-pipeline/actions/workflows/pipeline.yml)
 
-A data pipeline, PostgreSQL warehouse, read-only API, dashboard, and read-only MCP server built on real Memphis tech event data from the [Memphis Tech Scene](https://memphistechscene.com) newsletter.
+An automated data pipeline that turns 480+ real event listings from the [Memphis Tech Scene](https://memphistechscene.com) newsletter into a tested PostgreSQL warehouse, refreshed weekly, to show when the local tech community meets, which groups are most active and whether AI events are growing.
 
-![The Memphis Tech Events dashboard: a total card and five charts, ending with AI events per month and AI's share of all events](./dashboard.png)
+![The Memphis Tech Events dashboard: a total card and six charts, ending with security events per month, MemSec against everyone else](./dashboard.png)
 
 ## What it does
 
@@ -47,24 +47,24 @@ Each stage writes its output to disk or the database, so any stage can be re-run
 
 ## Key numbers
 
-From the warehouse after the 2026-11-19 load:
+From the warehouse after the 2027-01-02 load:
 
 | | |
 |---|---|
-| Events | 450 (2025-09-05 to 2026-12-10, including upcoming events) |
-| Event types | In-Person 364 · Virtual 70 · Hybrid 16 |
-| Categories | Networking 180 · Tech Talk 109 · Workshop 46 · Entrepreneur 44 · AI 39 · Conference 22 · Hackathon 10 |
-| Groups | 30 in the reference list; 410 of 450 events (91.1%) have a real group |
+| Events | 486 (2025-09-05 to 2027-02-27, including upcoming events) |
+| Event types | In-Person 392 · Virtual 78 · Hybrid 16 |
+| Categories | Networking 198 · Tech Talk 110 · Workshop 53 · AI 46 · Entrepreneur 44 · Conference 23 · Hackathon 12 |
+| Groups | 30 in the reference list; 446 of 486 events (91.8%) have a real group |
 | Duplicate event IDs | 0 |
-| Re-run check | Loading the same file twice: 450 inserted, then 0 inserted and 450 updated; the row count stayed at 450 |
+| Re-run check | Tested on 2026-11-19 by loading the same file twice: 450 inserted, then 0 inserted and 450 updated; the row count stayed at 450 |
 
 ### Data quality fixes
 
 Before writing any cleaning rule, I counted every distinct value per field. The transform then collapses spelling variants with a lookup table, and flags anything unrecognized instead of guessing.
 
-| Field | First audit (435 events): distinct values before → after | Rows corrected, first audit | Rows corrected, latest run (450 events) |
+| Field | First audit (435 events): distinct values before → after | Rows corrected, first audit | Rows corrected, latest run (486 events) |
 |---|---|---|---|
-| Event type | 6 → 3 | 38 | 39 |
+| Event type | 6 → 3 | 38 | 42 |
 | Event category | 9 → 7 | 2 | 1 |
 | Start time | 41 → 30 | 17 | 18 |
 
@@ -242,7 +242,7 @@ Everything lives at the repository root. Run every command below from the root.
 ## Limitations
 
 - **The API serves whatever was last loaded.** The pipeline runs weekly (Friday night, Central time), so changes in Contentful can take up to a week to appear.
-- **Group data depends on the source.** 40 of 450 events (8.9%) have no group and sit in the catch-all, which the trending-groups results exclude.
+- **Group data depends on the source.** 40 of 486 events (8.2%) have no group and sit in the catch-all, which the trending-groups results exclude.
 - **Each event has one category,** so an event that is both a networking event and AI-focused is counted once.
 - **No RSVP or engagement data.** The source does not contain counts.
 - **A re-created Contentful entry gets a new ID.** The old row is flagged inactive and the new one is inserted as a separate event.

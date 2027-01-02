@@ -1,10 +1,10 @@
-# Building a Production-Style Data Pipeline for 469 Memphis Tech Events
+# Building a Production-Style Data Pipeline for 486 Memphis Tech Events
 
 **Python ETL → PostgreSQL + BigQuery warehouses → dbt → FastAPI → Next.js dashboard → GitHub Actions → Docker**
 
 **Also built locally, to learn: Kafka (Redpanda) → Airflow → Metabase**
 
-I built an automated data pipeline that turns 469 Memphis Tech Scene event listings from a publishing CMS into a clean, queryable PostgreSQL warehouse, then serves that data through an API, a dashboard and a read-only MCP server for AI assistants.
+I built an automated data pipeline that turns 486 Memphis Tech Scene event listings from a publishing CMS into a clean, queryable PostgreSQL warehouse, then serves that data through an API, a dashboard and a read-only MCP server for AI assistants.
 
 The pipeline runs weekly, validates the data before loading it, prevents duplicate records on re-runs, and fails the workflow when rows are rejected.
 
@@ -14,7 +14,7 @@ On my own computer I also orchestrated a second copy of the pipeline with Airflo
 
 **Links:** [Code on GitHub](https://github.com/jcsmileyjr/memphis-tech-events-pipeline) · [Test and pipeline runs](https://github.com/jcsmileyjr/memphis-tech-events-pipeline/actions)
 
-![The Memphis Tech Events dashboard: a total card and five charts, ending with AI events per month and AI's share of all events](images/dashboard.png)
+![The Memphis Tech Events dashboard: a total card and six charts, ending with security events per month, MemSec against everyone else](images/dashboard.png)
 
 ---
 
@@ -35,7 +35,7 @@ On my own computer I also orchestrated a second copy of the pipeline with Airflo
 
 | Result | Outcome |
 |---|---|
-| Events loaded | **469** across 16 months |
+| Events loaded | **486** across 18 months |
 | Duplicate protection | A second identical load inserted **0** new rows |
 | Data quality | About **9%** of event-type values needed standardizing |
 | Time cleanup | **18** inconsistent start times standardized in the latest run |
@@ -195,9 +195,9 @@ The audit showed that several assumptions about the source were wrong. For examp
 
 - Event types appeared in several formats: `In Person`, `INPERSON`, `VIRTUAL`.
 - Start times appeared as `18:00`, `9:15`, `0900`, `1730`, `4PM`, and `11AM`.
-- The group field was more complete than I expected. Every event had a group ID, but 40 of the latest 469 used the source's "Random Group" catch-all, so 429 (91.5%) have a real group.
+- The group field was more complete than I expected. Every event had a group ID, but 40 of the latest 486 used the source's "Random Group" catch-all, so 446 (91.8%) have a real group.
 - RSVP data was a registration link, not an attendance count, so it could not support engagement analysis.
-- Only 4 events were labeled AI even though more were AI-focused. I relabeled them at the source, and the AI category now holds 43. It is still applied inconsistently: 39 of those 43 belong to one group, and none were filed as AI from November 2025 to February 2026 even though AI-titled events exist in those months. The same radio show was category AI one week and Networking the next. That is why the AI chart (section 7) also matches keywords in event names instead of trusting the category alone.
+- Only 4 events were labeled AI even though more were AI-focused. I relabeled them at the source, and the AI category now holds 46. It is still applied inconsistently: 42 of those 46 belong to one group, and none were filed as AI from November 2025 to February 2026 even though AI-titled events exist in those months. The same radio show was category AI one week and Networking the next. That is why the AI chart (section 7) also matches keywords in event names instead of trusting the category alone.
 
 Instead of hiding those problems inside transformation code, I used the audit to decide what the pipeline should do.
 
@@ -211,7 +211,7 @@ The pipeline converts mixed time formats into `HH:MM`. One `23:59` value looked 
 
 ### What the warehouse shows
 
-Event types are mostly In-Person (379), then Virtual (74) and Hybrid (16). Networking leads categories with 191 events, then Tech Talk (109) and Workshop (49). Events peak at 45 in April 2026, and the most active group is Midsouth Makers with 58. By category or name, 107 of the 469 events are about AI. AI was 7-20% of each month's events from September 2025 to February 2026 and 23-40% from March 2026 on (May, at 5.7%, is the exception). Months hold only a few dozen events, so that is a description, not a trend line.
+Event types are mostly In-Person (392), then Virtual (78) and Hybrid (16). Networking leads categories with 198 events, then Tech Talk (110) and Workshop (53). Events peak at 45 in April 2026, and the most active group is Midsouth Makers with 61. By category or name, 111 of the 486 events are about AI. AI was 7-20% of each month's events from September 2025 to February 2026 and 23-40% from March to December 2026 (May, at 5.7%, is the exception). Months hold only a few dozen events, so that is a description, not a trend line.
 
 ---
 
@@ -290,11 +290,11 @@ The dashboard is a Next.js application that answers six questions: the four the 
 
 The fifth chart shows AI events per month as bars and AI's share of all events as a line. The share matters because it separates "AI is growing" from "everything is growing".
 
-An event counts as AI if its category is AI, or its name contains a keyword as a whole word (AI, LLM, GPT, machine learning, artificial intelligence, agent, agentic, and product names such as Copilot, Gemini and Claude). The match runs at query time, so nothing is stored in the warehouse and the rule can change without reloading data. By this rule 107 of the 469 events are AI events, and 64 of those matched by keyword only.
+An event counts as AI if its category is AI, or its name contains a keyword as a whole word (AI, LLM, GPT, machine learning, artificial intelligence, agent, agentic, and product names such as Copilot, Gemini and Claude). The match runs at query time, so nothing is stored in the warehouse and the rule can change without reloading data. By this rule 111 of the 486 events are AI events, and 65 of those matched by keyword only.
 
-The page shows its own uncertainty. The note states the definition and the keyword-only count. The latest month still has upcoming events, so it is a hatched bar with a hollow marker. The share is not smoothed, because smoothing would reshape the API's data and the counts are small.
+The page shows its own uncertainty. The note states the definition and the keyword-only count. Months that still have upcoming events get a hatched bar and a hollow marker. The share is not smoothed, because smoothing would reshape the API's data and the counts are small.
 
-![AI events per month as blue bars and AI's share of all events as an orange line; the latest month is a hatched bar with a hollow marker because it still has upcoming events](images/ai-share-chart.png)
+![AI events per month as blue bars and AI's share of all events as an orange line; months with upcoming events are marked with a hatched bar and a hollow marker](images/ai-share-chart.png)
 
 ### Security beyond MemSec
 
@@ -415,7 +415,7 @@ This project is intentionally not presented as a finished production platform.
 
 - The warehouse refreshes weekly, not continuously. GitHub disables scheduled workflows after 60 days without repository activity, and the free Supabase project can pause when idle. Either one stops the weekly load until I re-enable it.
 - RSVP or attendance data isn't available, so "trending" shows where organizers put their events, not what attendees choose.
-- About 9% of events have no real group, so group rankings should show their coverage.
+- About 8% of events have no real group, so group rankings should show their coverage.
 - Historical data begins in September 2025.
 - Only a start time is stored, with no end time, venue or address.
 - Removed-event handling is implemented but hasn't been exercised against a real removal.
@@ -629,12 +629,12 @@ The sections below are for readers who want implementation-level detail.
 
 ## Data audit
 
-The first audit covered 435 entries from the 2026-10-29 snapshot. The latest snapshot has 469 events; the "latest run" counts below come from the earlier 450-event run.
+The first audit covered 435 entries from the 2026-10-29 snapshot. The "latest run" counts below come from the 486 events in Contentful on 2027-01-02.
 
-- **Event type:** 6 distinct values where 3 were expected. 38 of 435 rows (about 9%) needed normalization. The latest run standardized 39 values.
+- **Event type:** 6 distinct values where 3 were expected. 38 of 435 rows (about 9%) needed normalization. The latest run standardized 42 values.
 - **Event category:** 9 distinct values where 7 were expected. `WORKSHOP` and `Tech TalkNetworking` (two categories run together) were the errors. I mapped the second to "Tech Talk", a judgment call I documented.
 - **Time:** 41 distinct representations in the first audit, 30 after normalizing to `HH:MM`. The latest run standardized 18 values.
-- **Groups:** 30 source groups, all used. 410 of 450 events (91.1%) have a real group.
+- **Groups:** 30 source groups, all used. 446 of 486 events (91.8%) have a real group.
 - **RSVP:** 424 URLs and 16 `TBD` values, so attendance analytics were removed from the design.
 - **Repeated names:** 3 pairs of events shared a name and date but had different IDs. I confirmed they are separate events and kept all of them.
 
@@ -642,7 +642,7 @@ The first audit covered 435 entries from the 2026-10-29 snapshot. The latest sna
 
 | Table | Rows | Purpose |
 |---|---|---|
-| `fact_events` | 469 | One row per event |
+| `fact_events` | 486 | One row per event |
 | `dim_event_type` | 3 | In-Person, Virtual, Hybrid |
 | `dim_event_category` | 7 | Networking, Tech Talk, Workshop, Entrepreneur, Conference, Hackathon, AI |
 | `dim_group` | 30 | Community groups plus the catch-all flag |
