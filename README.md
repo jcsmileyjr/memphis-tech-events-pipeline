@@ -7,7 +7,7 @@ An automated Python data pipeline that turns 480+ real event listings from the [
 
 PostgreSQL remains the source of truth. To see how the design carries over to other tools, I ran the same dbt models on BigQuery and rebuilt the star schema in Databricks, checking results against Postgres. I also orchestrated a separate local copy with Airflow, leaving production untouched.
 
-It shows when the local tech community meets, which groups are most active, whether AI events are growing, and whether security reaches beyond the MemSec cybersecurity group.
+It answers questions such as when the local tech community meets, which groups are most active, whether AI events are growing, and whether security reaches beyond the MemSec cybersecurity group.
 
 **Stack:** Python · SQL · PostgreSQL (Supabase) · dbt · BigQuery · Databricks · Airflow · GitHub Actions · Docker · FastAPI · Next.js
 
