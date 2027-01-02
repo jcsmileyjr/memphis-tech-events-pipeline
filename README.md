@@ -3,7 +3,13 @@
 [![Tests](https://github.com/jcsmileyjr/memphis-tech-events-pipeline/actions/workflows/tests.yml/badge.svg)](https://github.com/jcsmileyjr/memphis-tech-events-pipeline/actions/workflows/tests.yml)
 [![Weekly pipeline](https://github.com/jcsmileyjr/memphis-tech-events-pipeline/actions/workflows/pipeline.yml/badge.svg)](https://github.com/jcsmileyjr/memphis-tech-events-pipeline/actions/workflows/pipeline.yml)
 
-An automated data pipeline that turns 480+ real event listings from the [Memphis Tech Scene](https://memphistechscene.com) newsletter into a tested PostgreSQL warehouse, refreshed weekly, to show when the local tech community meets, which groups are most active and whether AI events are growing.
+An automated Python data pipeline that turns 480+ real event listings from the [Memphis Tech Scene](https://memphistechscene.com/) newsletter into a PostgreSQL warehouse every week, tested with dbt and served through a read-only API, dashboard and MCP server.
+
+PostgreSQL remains the source of truth. To see how the design carries over to other tools, I ran the same dbt models on BigQuery and rebuilt the star schema in Databricks, checking results against Postgres. I also orchestrated a separate local copy with Airflow, leaving production untouched.
+
+It shows when the local tech community meets, which groups are most active, whether AI events are growing, and whether security reaches beyond the MemSec cybersecurity group.
+
+**Stack:** Python · SQL · PostgreSQL (Supabase) · dbt · BigQuery · Databricks · Airflow · GitHub Actions · Docker · FastAPI · Next.js
 
 ![The Memphis Tech Events dashboard: a total card and six charts, ending with security events per month, MemSec against everyone else](./dashboard.png)
 
@@ -42,8 +48,6 @@ flowchart LR
 The dashed arrows are optional. They are used only when the snapshot settings are present (see [Snapshots in object storage](#snapshots-in-object-storage)), and the weekly production run does not use them. The bucket is a local Docker server for now, and the cloud target is GCP.
 
 Each stage writes its output to disk or the database, so any stage can be re-run without repeating the ones before it. The raw snapshot is never edited after it is written.
-
-**Stack:** Python 3.13 (pandas, psycopg2, FastAPI, Pydantic, Uvicorn, MCP SDK) · PostgreSQL (developed locally on 18, now hosted on Supabase) · Next.js 16 with React 19, TypeScript, Tailwind CSS, and Recharts.
 
 ## Key numbers
 
