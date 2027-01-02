@@ -13,7 +13,7 @@ from api import db
 from api.models import (
     AiMonth,
     CategoryCount,
-    Event,
+    EventDetail,
     EventsPerHour,
     EventPage,
     EventSearchPage,
@@ -60,7 +60,7 @@ def search_events(
     return {"total": total, "limit": limit, "items": rows}
 
 
-@app.get("/events/{event_id}", response_model=Event)
+@app.get("/events/{event_id}", response_model=EventDetail)
 def get_event(event_id: str, conn=Depends(db.get_conn)):
     row = db.get_event(conn, event_id)
     if row is None:

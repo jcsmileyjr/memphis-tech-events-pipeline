@@ -8,6 +8,7 @@ travels as %s parameters.
 
 import logging
 import os
+import re
 from datetime import date
 from pathlib import Path
 from typing import Iterator, Optional
@@ -91,6 +92,14 @@ EVENT_SELECT = """
     JOIN dim_event_category c ON c.event_category_id = f.event_category_id
     JOIN dim_group          g ON g.group_id          = f.group_id
 """
+
+# The single-event shape adds the description. Lists and search keep EVENT_SELECT.
+EVENT_DETAIL_SELECT = EVENT_SELECT.replace(
+    "SELECT f.event_id,",
+    "SELECT f.event_id,\n           f.description,",
+)
+
+EMAIL_PATTERN = re.compile(r"[\w.%+-]+@[\w-]+(?:\.[\w-]+)+")
 
 
 def ping(conn) -> None:
@@ -193,8 +202,21 @@ def search_events(
     return total, rows
 
 
+def remove_emails(text: Optional[str]) -> Optional[str]:
+    """Replace email addresses, which some descriptions contain, before they leave the API.
+
+    Only the usual name@domain.tld form is matched, not spelled-out ones ("name at site dot com").
+    """
+    if not text:
+        return None
+    return EMAIL_PATTERN.sub("[email removed]", text)
+
+
 def get_event(conn, event_id: str) -> Optional[dict]:
-    return _fetch_one(conn, f"{EVENT_SELECT} WHERE f.event_id = %s", (event_id,))
+    row = _fetch_one(conn, f"{EVENT_DETAIL_SELECT} WHERE f.event_id = %s", (event_id,))
+    if row is None:
+        return None
+    return {**row, "description": remove_emails(row["description"])}
 
 
 def events_per_month(conn) -> list[dict]:

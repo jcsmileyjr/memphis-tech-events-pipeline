@@ -46,7 +46,8 @@ when the event has no group.
 
 "No group" in the warehouse means `fact_events.group_id = 29` ("Random Group",
 `dim_group.is_catch_all = true`). The API returns `null` for that group and
-excludes it from group trending. No description, time or RSVP fields are exposed.
+excludes it from group trending. No time or RSVP fields are exposed. The description
+is returned only by `GET /events/{event_id}`.
 
 Every row in `fact_events` is served, including any with `is_active = false`
 (events that disappeared from the latest extract). Today all rows are active.
@@ -108,8 +109,14 @@ event id.
 
 ### `GET /events/{event_id}`
 
-One event in the event shape (see above). **404** `{"detail": "Event not found"}`
-if the id does not exist.
+One event in the event shape (see above) plus `description`, which is `null` when the
+event has none. **404** `{"detail": "Event not found"}` if the id does not exist.
+
+Some descriptions contain contact emails, so the API replaces each one with
+`[email removed]`. This catches the usual `name@domain.tld` form only. Spelled-out
+addresses, phone numbers and people's names are **not** removed, so keep the API
+local. Lists and search never include the description, and the MCP server cannot call
+this endpoint.
 
 ### `GET /stats/events-per-month`
 
@@ -311,8 +318,9 @@ password placeholder. Even if the API had a bug, the database would refuse write
   `events_with_group` vs `events_in_window` to see coverage.
 - No RSVP or attendance data exists in the warehouse, so none is served and
   "trending" means number of events only.
-- Only a few fields per event are returned; there is no description or time on
-  individual events (the description is never used by the AI-event match).
+- Only a few fields per event are returned; there is no time on individual events, and
+  the description comes only from `GET /events/{event_id}` (it is never used by the
+  AI-event match).
 - "AI event" is a name-keyword heuristic on top of an inconsistently applied category;
   it can miss AI events whose name uses a term not on the list and can match a
   non-AI event that happens to use one. Time of day is only available aggregated, via
