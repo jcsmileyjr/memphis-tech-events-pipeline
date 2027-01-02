@@ -136,6 +136,40 @@ def test_sql_name_search_is_case_insensitive_substring_newest_first(loaded):
     assert set(rows[0]) == {"event_id", "event_name", "date", "event_type", "event_category", "group_name"}
 
 
+def set_description(db, event_id, text):
+    with db() as conn, conn.cursor() as cur:
+        cur.execute("UPDATE fact_events SET description = %s WHERE event_id = %s", (text, event_id))
+        assert cur.rowcount == 1
+
+
+@pytest.mark.db
+def test_sql_search_also_matches_the_description_without_returning_it(loaded):
+    set_description(loaded, "fixture-evt-1", "Includes a Capture The Flag round.")
+
+    total, rows = search(loaded, q="capture the flag")
+
+    assert total == 1
+    assert [r["event_id"] for r in rows] == ["fixture-evt-1"]
+    assert "description" not in rows[0]
+
+
+@pytest.mark.db
+def test_sql_description_match_still_combines_with_the_other_filters(loaded):
+    set_description(loaded, "fixture-evt-1", "zebrafish")
+
+    assert search(loaded, q="zebrafish", month="2026-10")[0] == 1
+    assert search(loaded, q="zebrafish", month="2020-01") == (0, [])
+
+
+@pytest.mark.db
+@pytest.mark.parametrize("q", ["jane.doe", "example.org", "@", "jane.doe@example.org"])
+def test_sql_search_cannot_match_an_email_address_in_a_description(loaded, q):
+    set_description(loaded, "fixture-evt-1", "Questions? Write jane.doe@example.org today.")
+
+    assert search(loaded, q=q) == (0, [])
+    assert search(loaded, q="questions")[0] == 1
+
+
 @pytest.mark.db
 def test_sql_limit_caps_rows_but_total_is_the_full_count(loaded):
     total, rows = search(loaded, q="fixture", limit=2)

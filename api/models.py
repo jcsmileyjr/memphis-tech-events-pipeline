@@ -15,6 +15,12 @@ class Event(BaseModel):
     group_name: Optional[str] = None  # null when the event has no group (always present)
 
 
+class EventDetail(Event):
+    """One event with its description. Only GET /events/{event_id} returns this."""
+
+    description: Optional[str] = None  # email addresses removed; null when there is none
+
+
 class EventPage(BaseModel):
     page: int
     page_size: int

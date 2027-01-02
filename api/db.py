@@ -8,6 +8,7 @@ travels as %s parameters.
 
 import logging
 import os
+import re
 from datetime import date
 from pathlib import Path
 from typing import Iterator, Optional
@@ -92,6 +93,14 @@ EVENT_SELECT = """
     JOIN dim_group          g ON g.group_id          = f.group_id
 """
 
+# The single-event shape adds the description. Lists and search never return it.
+EVENT_DETAIL_SELECT = EVENT_SELECT.replace(
+    "SELECT f.event_id,",
+    "SELECT f.event_id,\n           f.description,",
+)
+
+EMAIL_PATTERN = re.compile(r"[\w.%+-]+@[\w-]+(?:\.[\w-]+)+")
+
 
 def ping(conn) -> None:
     _fetch_one(conn, "SELECT 1")
@@ -148,14 +157,20 @@ def search_events(
 ) -> tuple[int, list[dict]]:
     """Return (total matches, up to `limit` rows), newest first.
 
-    q matches the event name and group the group name, both as case-insensitive
-    substrings. The catch-all group is never matched by name. category is a
-    case-insensitive exact match; month is 'YYYY-MM' (already validated).
+    q matches the event name or description and group the group name, all as
+    case-insensitive substrings. Email addresses are blanked out of the description
+    before matching, so a search cannot reveal an address the API never returns.
+    The catch-all group is never matched by name. category is a case-insensitive
+    exact match; month is 'YYYY-MM' (already validated).
     """
     conditions, params = [], []
     if q:
-        conditions.append("f.name ILIKE %s ESCAPE '\\'")
-        params.append(f"%{escape_like(q)}%")
+        conditions.append(
+            "(f.name ILIKE %s ESCAPE '\\'"
+            " OR regexp_replace(f.description, %s, ' ', 'g') ILIKE %s ESCAPE '\\')"
+        )
+        pattern = f"%{escape_like(q)}%"
+        params += [pattern, EMAIL_PATTERN.pattern, pattern]
     if group:
         conditions.append("g.group_name ILIKE %s ESCAPE '\\' AND NOT g.is_catch_all")
         params.append(f"%{escape_like(group)}%")
@@ -193,8 +208,21 @@ def search_events(
     return total, rows
 
 
+def remove_emails(text: Optional[str]) -> Optional[str]:
+    """Replace email addresses, which some descriptions contain, before they leave the API.
+
+    Only the usual name@domain.tld form is matched, not spelled-out ones ("name at site dot com").
+    """
+    if not text:
+        return None
+    return EMAIL_PATTERN.sub("[email removed]", text)
+
+
 def get_event(conn, event_id: str) -> Optional[dict]:
-    return _fetch_one(conn, f"{EVENT_SELECT} WHERE f.event_id = %s", (event_id,))
+    row = _fetch_one(conn, f"{EVENT_DETAIL_SELECT} WHERE f.event_id = %s", (event_id,))
+    if row is None:
+        return None
+    return {**row, "description": remove_emails(row["description"])}
 
 
 def events_per_month(conn) -> list[dict]:

@@ -13,7 +13,7 @@ from api import db
 from api.models import (
     AiMonth,
     CategoryCount,
-    Event,
+    EventDetail,
     EventsPerHour,
     EventPage,
     EventSearchPage,
@@ -49,7 +49,7 @@ def list_events(
 # Declared before /events/{event_id} so "search" is not taken for an event id.
 @app.get("/events/search", response_model=EventSearchPage)
 def search_events(
-    q: Optional[str] = Query(None, min_length=1, max_length=100, description="Event name contains (case-insensitive)"),
+    q: Optional[str] = Query(None, min_length=1, max_length=100, description="Event name or description contains (case-insensitive)"),
     group: Optional[str] = Query(None, min_length=1, max_length=100, description="Group name contains (case-insensitive)"),
     category: Optional[str] = Query(None, min_length=1, max_length=50, description="Case-insensitive exact category name"),
     month: Optional[str] = Query(None, pattern=MONTH_PATTERN, description="YYYY-MM"),
@@ -60,7 +60,7 @@ def search_events(
     return {"total": total, "limit": limit, "items": rows}
 
 
-@app.get("/events/{event_id}", response_model=Event)
+@app.get("/events/{event_id}", response_model=EventDetail)
 def get_event(event_id: str, conn=Depends(db.get_conn)):
     row = db.get_event(conn, event_id)
     if row is None:

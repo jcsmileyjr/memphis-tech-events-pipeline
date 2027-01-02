@@ -96,7 +96,7 @@ def _plural(n: int, word: str) -> str:
 
 @mcp.tool(annotations=READ_ONLY)
 def search_events(
-    query: Annotated[Optional[str], Field(description="Words in the event name (case-insensitive substring), max 100 characters")] = None,
+    query: Annotated[Optional[str], Field(description="Text in the event name or description (case-insensitive substring), max 100 characters")] = None,
     group: Annotated[Optional[str], Field(description="Words in the group name (case-insensitive substring), max 100 characters")] = None,
     category: Annotated[Optional[str], Field(description="Exact category name, case-insensitive, e.g. Networking, Workshop, Tech Talk")] = None,
     month: Annotated[Optional[str], Field(description="Only events in this month, format YYYY-MM")] = None,

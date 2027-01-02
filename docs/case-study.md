@@ -653,7 +653,7 @@ The first audit covered 435 entries from the 2026-10-29 snapshot. The latest sna
 | Endpoint | Purpose |
 |---|---|
 | `GET /events` | Paginated events with optional filters |
-| `GET /events/search` | Events filtered by name, group, category and month (built for the MCP server) |
+| `GET /events/search` | Events filtered by name or description, group, category and month (built for the MCP server) |
 | `GET /events/{event_id}` | Single event |
 | `GET /stats/events-per-month` | Monthly event counts |
 | `GET /stats/ai-events-per-month` | Per month: all events, AI events (category or name keyword), AI share, keyword-only count, upcoming flag |
