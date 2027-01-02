@@ -52,6 +52,14 @@ Only return to these if something has changed.
   a question for readers, and who to ask next
 - Every event you counted, with its date
 
+## Memphis Tech by the Number
+
+Always include a question, headline number, proposed chart, SQL, context, caution,
+and reader question. List every counted event. If there's no new trend, say so and
+offer a standing stat.
+
+Write the SQL for the person to run. Don't run it yourself.
+
 ## Be honest
 
 - Events offered are not the same as attendance.
